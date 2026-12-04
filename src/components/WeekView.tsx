@@ -29,7 +29,7 @@ function CellBody({ sc, d, i }: { sc: Schedule; d: Day; i: number }) {
   return <span className="tiny">FOLGA</span>;
 }
 
-export function WeekView({ sc, week, setWeek, onCell, onDay, onWhats, onPdf, animKey }: { sc: Schedule; week: number; setWeek: (n: number) => void; onCell: (t: MenuTarget) => void; onDay: (d: Day) => void; onWhats: (w: number) => void; onPdf: () => void; animKey: string }) {
+export function WeekView({ sc, week, setWeek, onCell, onDay, onWhats, onPdf, animKey, ovCount = 0, onClearOv }: { sc: Schedule; week: number; setWeek: (n: number) => void; onCell: (t: MenuTarget) => void; onDay: (d: Day) => void; onWhats: (w: number) => void; onPdf: () => void; animKey: string; ovCount?: number; onClearOv?: () => void }) {
   const weeks = useMemo(() => groupWeeks(sc), [sc]);
   const k = Math.min(Math.max(0, week), weeks.length - 1);
   const cur = weeks[k];
@@ -166,6 +166,14 @@ export function WeekView({ sc, week, setWeek, onCell, onDay, onWhats, onPdf, ani
           <button type="button" aria-pressed={mode === 'turno'} onClick={() => setMode('turno')}>Separar por turno</button>
           <button type="button" aria-pressed={mode === 'pessoa'} onClick={() => setMode('pessoa')}>Todos juntos</button>
         </div>
+      )}
+
+      {ovCount > 0 && onClearOv && (
+        <p className="ovbar">
+          <i className="ovdot" aria-hidden="true" />
+          {ovCount} {ovCount === 1 ? 'ajuste manual' : 'ajustes manuais'} na escala
+          <button type="button" className="link" onClick={onClearOv}>Desfazer todos</button>
+        </p>
       )}
 
       <p className={'wstatus ' + (bad ? 'bad' : 'ok')}>

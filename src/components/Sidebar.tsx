@@ -109,7 +109,7 @@ export function Sidebar({ plan, sc, update, toast }: Props) {
           {cfg.weeklyHoursLimit >= 0 ? (
             <NumberField id="wh" label="Horas por semana" value={cfg.weeklyHoursLimit} min={0} max={80} suffix="h" onChange={(v) => setCfg({ weeklyHoursLimit: v }, 'wh')} />
           ) : (
-            <small>44h até 15/12/2026, 42h a partir de 16/12/2026 e 40h a partir de 16/12/2027.</small>
+            <small>44h até 15/12/2026, 42h a partir de 16/12/2026 e 40h a partir de 16/12/2027 (dois meses após a publicação; algumas fontes contam a partir de 17/12).</small>
           )}
         </div>
         <div className="two">
