@@ -55,7 +55,7 @@ export function withMin(key: keyof typeof SHIFT_PRESETS, min: number): Shift[] {
 }
 
 const tpl = (shifts: Omit<Shift, 'min' | 'id' | 'color'>[], mins: number[]): Shift[] =>
-  shifts.map((x, i) => ({ ...x, id: 's' + i, color: ['#f2b631', '#4fb3e8', '#3b4bc8'][i % 3], min: mins[i] ?? 1 }));
+  shifts.map((x, i) => ({ ...x, id: 's' + i, color: ['#f28c38', '#4fb3e8', '#3b4bc8'][i % 3], min: mins[i] ?? 1 }));
 
 const roles = (list: [string, number][]): Role[] => list.map(([name, min], i) => ({ id: 'r' + i, name, min, color: ROLE_COLORS[i % ROLE_COLORS.length] }));
 
@@ -178,6 +178,8 @@ export function normalizePlan(input: unknown): Plan | null {
     roles: Array.isArray(p.cfg.roles) ? p.cfg.roles : [],
     peakDays: Array.isArray(p.cfg.peakDays) ? p.cfg.peakDays : [],
   };
+  // o amarelo antigo da manhã se confundia com a folga
+  cfg.shifts = (cfg.shifts ?? []).map((s) => (s.color === '#f2b631' ? { ...s, color: '#f28c38' } : s));
   // planos de antes da EC 141/2026 guardavam 44h fixas: passam a seguir a lei pela data
   if (p.cfg.weeklyHoursLimit === 44 && (p.cfg as Partial<Config>).minOffPerWeek === undefined) cfg.weeklyHoursLimit = -1;
   cfg.weeks = Math.min(52, Math.max(1, Number(cfg.weeks) || 12));
