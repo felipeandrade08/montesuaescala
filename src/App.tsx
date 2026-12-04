@@ -345,6 +345,7 @@ export default function App() {
             <p className="sum">
               {modelName}
               {plan.cfg.model === '5x2' || plan.cfg.model === '6x1' ? (plan.cfg.rotate ? ' rotativa' : ' fixa') : ''}
+              {plan.cfg.model === '5x2' && plan.cfg.splitOff ? ', folgas separadas' : ''}
               {multi ? ` · ${sc.shifts.length} turnos` : ''} · {fmtDMY(periodStart)} a {fmtDMY(end)}
             </p>
             <button type="button" className="btn yellow wiz-btn" onClick={() => setWizard(true)}>

@@ -17,6 +17,40 @@ export const MODELS: ModelInfo[] = [
 
 export const PAIRS = ['Seg e Ter', 'Ter e Qua', 'Qua e Qui', 'Qui e Sex', 'Sex e Sáb', 'Sáb e Dom'];
 
+/**
+ * Folgas separadas da 5x2: dois dias não seguidos, com um dia de trabalho entre eles (b e b+2, girando de segunda a sábado).
+ * Cada dia de segunda a sábado aparece em exatamente 2 pares, então a cobertura fica igual na semana.
+ * A última opção (Qui e Dom) é só para a escala fixa.
+ */
+export const SPLIT_PAIRS: [number, number][] = [[0, 2], [1, 3], [2, 4], [3, 5], [0, 4], [1, 5], [3, 6]];
+const SPLIT_ROT = 6;
+
+/** 5x2 com folgas separadas? */
+export function isSplit(cfg: Pick<Config, 'model' | 'splitOff'>): boolean {
+  return cfg.model === '5x2' && !!cfg.splitOff;
+}
+
+function splitLen(cfg: Config): number {
+  return Math.min(6, Math.max(2, cfg.sundayEveryWeeks || 6));
+}
+
+const pairName = (a: number, b: number) => `${DN[a]} e ${DN[b]}`;
+
+/**
+ * Dias de folga da semana na 5x2 separada.
+ * Rotativa: cada pessoa tem um par (ex.: Ter e Qui) que anda um dia a cada ciclo de L semanas;
+ * na 1ª semana do ciclo a folga vira "um dia da semana + domingo". Nunca passa de 6 dias seguidos.
+ */
+export function splitOffDays(cfg: Config, phase: number, w: number): [number, number] {
+  if (!cfg.rotate) return SPLIT_PAIRS[phase % SPLIT_PAIRS.length];
+  const L = splitLen(cfg);
+  const t = Math.floor(phase / SPLIT_ROT) + w;
+  const c = Math.floor(t / L);
+  const b = (((phase % SPLIT_ROT) + c) % SPLIT_ROT + SPLIT_ROT) % SPLIT_ROT;
+  if (t % L === 0) return [b <= 4 ? b : 1, 6];
+  return SPLIT_PAIRS[b];
+}
+
 /** Dias de trabalho e de folga de um ciclo, para o desenho do modelo e o dimensionamento. */
 export function cycleShape(cfg: Pick<Config, 'model' | 'customWork' | 'customOff'>): { work: number; off: number } {
   switch (cfg.model) {
@@ -60,7 +94,9 @@ export function sundayCycle5x2(cfg: Config): number {
 /** Quantas fases distintas o modelo tem (quantos "pontos de partida" uma pessoa pode ter). */
 export function phaseCount(cfg: Config): number {
   switch (cfg.model) {
-    case '5x2': return cfg.rotate ? (sundayCycle5x2(cfg) ? 5 * sundayCycle5x2(cfg) : seq5x2(cfg).length) : 6;
+    case '5x2':
+      if (cfg.splitOff) return cfg.rotate ? SPLIT_ROT * splitLen(cfg) : SPLIT_PAIRS.length;
+      return cfg.rotate ? (sundayCycle5x2(cfg) ? 5 * sundayCycle5x2(cfg) : seq5x2(cfg).length) : 6;
     case '6x1': return cfg.rotate ? seq6x1(cfg).length : 7;
     case '4x2': return 6;
     case '12x36': return 2;
@@ -74,6 +110,11 @@ export function phaseCount(cfg: Config): number {
 export function phaseLabel(cfg: Config, p: number): string {
   switch (cfg.model) {
     case '5x2': {
+      if (cfg.splitOff) {
+        if (!cfg.rotate) return `Folga ${pairName(...SPLIT_PAIRS[p])}`;
+        const [a, b] = SPLIT_PAIRS[p % SPLIT_ROT];
+        return `Começa com folga ${pairName(a, b)}, domingo na ${Math.floor(p / SPLIT_ROT) + 1}ª semana`;
+      }
       const L = sundayCycle5x2(cfg);
       if (cfg.rotate && L) return `Começa com folga ${PAIRS[p % 5]}, domingo na ${Math.floor(p / 5) + 1}ª semana`;
       return cfg.rotate ? `Começa com folga ${PAIRS[seq5x2(cfg)[p]]}` : `Folga ${PAIRS[p]}`;
@@ -88,6 +129,12 @@ export function phaseLabel(cfg: Config, p: number): string {
 export function autoPhase(cfg: Config, j: number, g: number): number {
   const P = phaseCount(cfg);
   const k = Math.floor((j * P) / Math.max(g, 1)) % P;
+  if (isSplit(cfg) && cfg.rotate) {
+    const L = splitLen(cfg);
+    // pares espalhados (0, 2, 4, 1, 3, 5...) e semana do domingo alternada: cobertura mais uniforme
+    return ((j * 2 + Math.floor(j / 3)) % SPLIT_ROT) + SPLIT_ROT * (j % L);
+  }
+  if (isSplit(cfg)) return k;
   const L = cfg.model === '5x2' && cfg.rotate ? sundayCycle5x2(cfg) : 0;
   if (L) return (Math.floor((j * 5) / Math.max(g, 1)) % 5) + 5 * (j % L);
   if (cfg.model === '5x2' && !cfg.rotate) return (5 + k) % 6; // primeira pessoa folga no fim de semana
@@ -104,6 +151,10 @@ export function autoPhase(cfg: Config, j: number, g: number): number {
 export function patternOff(cfg: Config, phase: number, d: number, w: number, wd: number): boolean {
   switch (cfg.model) {
     case '5x2': {
+      if (cfg.splitOff) {
+        const [a, b] = splitOffDays(cfg, phase, w);
+        return wd === a || wd === b;
+      }
       // par de folga q cobre os dias q e q+1
       let q = phase;
       const L = cfg.rotate ? sundayCycle5x2(cfg) : 0;

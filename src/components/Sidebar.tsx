@@ -73,6 +73,10 @@ export function Sidebar({ plan, sc, update, toast }: Props) {
           <div className="f">
             <span className="lab">Folgas</span>
             <Seg label="Tipo de folga" accent value={cfg.rotate ? 'r' : 'f'} options={[{ v: 'f', label: 'Fixas' }, { v: 'r', label: 'Rotativas' }]} onChange={(v) => update((p) => resetPhases({ ...p, cfg: { ...p.cfg, rotate: v === 'r' } }))} />
+            {cfg.model === '5x2' && (
+              <Seg label="Dias de folga" value={cfg.splitOff ? 's' : 'j'} options={[{ v: 'j', label: 'Seguidas' }, { v: 's', label: 'Separadas' }]} onChange={(v) => update((p) => resetPhases({ ...p, cfg: { ...p.cfg, splitOff: v === 's' } }))} />
+            )}
+            {cfg.model === '5x2' && cfg.splitOff && <small>2 folgas por semana em dias diferentes, com pelo menos 1 dia de trabalho entre elas (ex.: Ter e Qui).</small>}
             <small>{cfg.rotate ? `As folgas mudam de dia a cada semana e caem no domingo ${cfg.sundayEveryWeeks ? `a cada ${Math.min(cfg.model === '5x2' ? 6 : 7, Math.max(2, cfg.sundayEveryWeeks))} semanas` : 'periodicamente'}.` : 'Cada pessoa folga sempre nos mesmos dias. Escolha os dias de cada um em Equipe.'}</small>
           </div>
         )}

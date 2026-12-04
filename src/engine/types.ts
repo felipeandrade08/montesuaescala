@@ -59,6 +59,8 @@ export interface Config {
   customOff: number;
   /** Folgas rotativas (5x2 e 6x1). */
   rotate: boolean;
+  /** 5x2 com as 2 folgas da semana em dias separados (não seguidos). */
+  splitOff?: boolean;
   start: string;
   weeks: number;
   /** Período por meses inteiros (do dia 1 ao último dia) ou por semanas a partir da data de início. */
