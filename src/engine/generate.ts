@@ -1,4 +1,5 @@
 import { addDays, diffDays, parseISO, toISO, weekday } from './dates';
+import { periodRange } from './period';
 import { holidayOn } from './holidays';
 import { autoPhase, patternOff, phaseCount } from './models';
 import { effectiveShifts, ROTATION_WEEKS } from './shifts';
@@ -65,9 +66,10 @@ export function generate(plan: Plan, weeksOverride?: number): Schedule {
   const baseShift = resolveShifts(plan, shifts);
   const phase = resolvePhases(plan, baseShift);
   const abs = absenceIndex(plan);
-  const start = parseISO(cfg.start);
+  const range = periodRange(cfg);
+  const start = range.start;
   const wd0 = weekday(start);
-  const nDays = Math.max(1, Math.min(52, weeksOverride ?? cfg.weeks)) * 7;
+  const nDays = weeksOverride ? Math.min(range.days, weeksOverride * 7) : range.days;
   const R = S > 1 ? ROTATION_WEEKS[cfg.shiftRotation] : 0;
   const shiftIdx = new Map(shifts.map((s, i) => [s.id, i]));
 

@@ -61,6 +61,10 @@ export interface Config {
   rotate: boolean;
   start: string;
   weeks: number;
+  /** Período por meses inteiros (do dia 1 ao último dia) ou por semanas a partir da data de início. */
+  period: 'months' | 'weeks';
+  /** Quantos meses, quando o período é por mês (1 a 12). */
+  months: number;
 
   useShifts: boolean;
   shifts: Shift[];

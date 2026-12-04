@@ -27,6 +27,10 @@ Os dados ficam só no navegador de quem usa. Não há servidor nem cadastro.
   - semanas acima de 44 horas (12x36 fica de fora, por ter regime próprio);
   - dias ou turnos abaixo do mínimo.
 
+**Mês inteiro**
+- A escala é calculada do dia 1 ao último dia do mês (1 a 12 meses), ou por semanas, se preferir.
+- Visão "Mês inteiro" com o total de cada pessoa no mês (dias, horas, folgas, sábados e domingos livres, feriados trabalhados) e a grade de todos os dias.
+
 **Funções, movimento e custos**
 - **Funções** (balcão, caixa, chapa, produção…) com mínimo por dia: o app divide as funções entre quem sabe fazer, gira as tarefas e avisa a função que fica sem ninguém. Quadro "quem cobre quem" para marcar o que cada pessoa faz.
 - **Dias de mais movimento**: mais gente nos dias escolhidos (ex.: sábado e domingo).

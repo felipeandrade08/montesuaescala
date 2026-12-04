@@ -1,5 +1,6 @@
 import { generate } from './generate';
 import { phaseCount } from './models';
+import { periodRange } from './period';
 import { effectiveShifts } from './shifts';
 import type { Person, Plan } from './types';
 import { score, type Score } from './validate';
@@ -16,7 +17,7 @@ export interface OptimizeResult {
  * e fica com a combinação que mais melhora cobertura, regras e equilíbrio. Repete até estabilizar.
  */
 export function optimize(plan: Plan, maxPasses = 4): OptimizeResult {
-  const horizon = Math.min(plan.cfg.weeks, 14);
+  const horizon = Math.min(Math.ceil(periodRange(plan.cfg).days / 7), 14);
   const shifts = effectiveShifts(plan.cfg);
   const P = phaseCount(plan.cfg);
   const freeShift = plan.people.map((p) => shifts.length > 1 && !shifts.some((s) => s.id === p.shift));

@@ -6,7 +6,7 @@ import { baseConfig, makePeople, normalizePlan, PRESETS } from './presets';
 import type { Config, Plan } from './types';
 import { validate } from './validate';
 
-const plan = (cfg: Partial<Config>, n = 4): Plan => ({ cfg: { ...baseConfig(), ...cfg }, people: makePeople(n) });
+const plan = (cfg: Partial<Config>, n = 4): Plan => ({ cfg: { ...baseConfig(), period: 'weeks', ...cfg }, people: makePeople(n) });
 
 describe('EC 141/2026', () => {
   it('limite de horas cai de 44 para 42 e depois para 40', () => {
@@ -72,5 +72,23 @@ describe('custos', () => {
     expect(r.gapDays).toBe(8); // 4 pessoas, 2 folgas cada: 8 vagas abertas na semana
     expect(r.freelaTotal).toBe(8 * 130);
     expect(r.hireCount).toBe(2); // 4 por dia em 5x2 pede 6 pessoas
+  });
+});
+
+describe('período por mês', () => {
+  it('calcula do dia 1 ao último dia do mês', () => {
+    const dez = generate({ cfg: { ...baseConfig(), period: 'months', months: 1, start: '2026-12-17' }, people: makePeople(3) });
+    expect(dez.days).toHaveLength(31);
+    expect(dez.days[0].iso).toBe('2026-12-01');
+    expect(dez.days[30].iso).toBe('2026-12-31');
+    const fev = generate({ cfg: { ...baseConfig(), period: 'months', months: 1, start: '2027-02-10' }, people: makePeople(3) });
+    expect(fev.days).toHaveLength(28);
+    const dois = generate({ cfg: { ...baseConfig(), period: 'months', months: 2, start: '2027-01-01' }, people: makePeople(3) });
+    expect(dois.days).toHaveLength(59);
+  });
+  it('escala antiga por semanas passa a calcular meses inteiros', () => {
+    const n = normalizePlan({ cfg: { weeks: 12, start: '2026-11-30' }, people: [] })!;
+    expect(n.cfg.period).toBe('months');
+    expect(n.cfg.months).toBe(3);
   });
 });
