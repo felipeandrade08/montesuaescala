@@ -24,6 +24,7 @@ export function baseConfig(): Config {
     customWork: 5,
     customOff: 2,
     rotate: true,
+    weekly2: true,
     start: toISO(mondayOf(today())),
     weeks: 12,
     useShifts: false,

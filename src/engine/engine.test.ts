@@ -77,8 +77,8 @@ describe('6x1', () => {
 });
 
 describe('ciclos contínuos', () => {
-  it('4x2 repete 4 dias de trabalho e 2 de folga', () => {
-    const p = plan({ model: '4x2', weeks: 3 }, 1);
+  it('4x2 contínua repete 4 dias de trabalho e 2 de folga', () => {
+    const p = plan({ model: '4x2', weekly2: false, weeks: 3 }, 1);
     expect(rowOf(p, 0)).toBe('TTTTFF'.repeat(4).slice(0, 21));
   });
   it('12x36 alterna dia sim, dia não, e as equipes A e B se completam', () => {
@@ -90,9 +90,34 @@ describe('ciclos contínuos', () => {
     const p = plan({ model: 'custom', customWork: 5, customOff: 1, weeks: 2 }, 1);
     expect(rowOf(p, 0)).toBe('TTTTTFTTTTTF'.concat('TT'));
   });
-  it('4x2 com 6 pessoas deixa 4 trabalhando todos os dias', () => {
-    const sc = generate(plan({ model: '4x2', weeks: 6 }, 6));
+  it('4x2 contínua com 6 pessoas deixa 4 trabalhando todos os dias', () => {
+    const sc = generate(plan({ model: '4x2', weekly2: false, weeks: 6 }, 6));
     expect(new Set(sc.days.map((d) => d.total))).toEqual(new Set([4]));
+  });
+});
+
+describe('4x2 com 2 folgas por semana', () => {
+  it('toda pessoa tem exatamente 2 folgas em cada semana do calendário', () => {
+    const sc = generate(plan({ model: '4x2', weeks: 21 }, 7));
+    sc.plan.people.forEach((_, i) => {
+      for (let w = 0; w < 21; w++) expect(sc.days.filter((d) => d.w === w && d.cells[i].s !== 'T')).toHaveLength(2);
+    });
+  });
+  it('trabalha em blocos curtos: nunca mais de 5 dias seguidos, quase sempre 4', () => {
+    const p = plan({ model: '4x2', weeks: 21 }, 7);
+    p.people.forEach((_, i) => {
+      const runs = workRuns(rowOf(p, i));
+      expect(Math.max(...runs)).toBeLessThanOrEqual(5);
+      expect(runs.filter((r) => r === 4).length).toBeGreaterThan(runs.length / 2);
+    });
+  });
+  it('com 7 pessoas, todo dia tem 5 trabalhando', () => {
+    const sc = generate(plan({ model: '4x2', weeks: 14 }, 7));
+    expect(new Set(sc.days.map((d) => d.total))).toEqual(new Set([5]));
+  });
+  it('nenhuma regra quebrada, nem a das 2 folgas da EC 141', () => {
+    const r = validate(generate(plan({ model: '4x2', useShifts: true, shifts: withMin('tres', 3), weeks: 14 }, 15)));
+    expect(r.filter((x) => x.severity === 'erro')).toHaveLength(0);
   });
 });
 
@@ -103,8 +128,8 @@ describe('turnos', () => {
     expect(sc.baseShift.filter((s) => s === 1)).toHaveLength(3);
     expect(sc.baseShift.filter((s) => s === 2)).toHaveLength(3);
   });
-  it('com 4x2 e 3 turnos de 3 pessoas, cada turno tem 2 pessoas todo dia', () => {
-    const sc = generate(plan({ model: '4x2', useShifts: true, shifts: withMin('tres', 2) }, 9));
+  it('com 4x2 contínua e 3 turnos de 3 pessoas, cada turno tem 2 pessoas todo dia', () => {
+    const sc = generate(plan({ model: '4x2', weekly2: false, useShifts: true, shifts: withMin('tres', 2) }, 9));
     for (const d of sc.days) expect(d.cov).toEqual([2, 2, 2]);
   });
   it('rodízio de turno só troca depois de uma folga e respeita as 11h entre jornadas', () => {

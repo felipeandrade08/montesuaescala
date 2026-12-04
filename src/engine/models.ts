@@ -10,7 +10,7 @@ export interface ModelInfo {
 export const MODELS: ModelInfo[] = [
   { id: '5x2', label: '5x2', desc: '5 dias de trabalho e 2 de folga por semana. O mais comum no comércio e em escritórios.' },
   { id: '6x1', label: '6x1', desc: '6 dias de trabalho e 1 folga por semana. Com a EC 141/2026, deixa de valer como regra geral a partir de 16/12/2026: o app avisa nas semanas com menos de 2 folgas.' },
-  { id: '4x2', label: '4x2', desc: 'Ciclo contínuo de 4 dias de trabalho e 2 de folga. Usado em operações 24h e indústria.' },
+  { id: '4x2', label: '4x2', desc: 'Blocos de 4 dias de trabalho e 2 de folga. Usado em operações 24h e indústria.' },
   { id: '12x36', label: '12x36', desc: '12 horas de trabalho e 36 de descanso, dia sim, dia não. Saúde, portaria e vigilância.' },
   { id: 'custom', label: 'Livre', desc: 'Monte seu próprio ciclo: escolha quantos dias de trabalho e quantos de folga.' },
 ];
@@ -18,11 +18,11 @@ export const MODELS: ModelInfo[] = [
 export const PAIRS = ['Seg e Ter', 'Ter e Qua', 'Qua e Qui', 'Qui e Sex', 'Sex e Sáb', 'Sáb e Dom'];
 
 /** Dias de trabalho e de folga de um ciclo, para o desenho do modelo e o dimensionamento. */
-export function cycleShape(cfg: Pick<Config, 'model' | 'customWork' | 'customOff'>): { work: number; off: number } {
+export function cycleShape(cfg: Pick<Config, 'model' | 'customWork' | 'customOff'> & { weekly2?: boolean }): { work: number; off: number } {
   switch (cfg.model) {
     case '5x2': return { work: 5, off: 2 };
     case '6x1': return { work: 6, off: 1 };
-    case '4x2': return { work: 4, off: 2 };
+    case '4x2': return cfg.weekly2 ? { work: 5, off: 2 } : { work: 4, off: 2 };
     case '12x36': return { work: 1, off: 1 };
     default: return { work: Math.max(1, cfg.customWork), off: Math.max(1, cfg.customOff) };
   }
@@ -57,12 +57,19 @@ export function sundayCycle5x2(cfg: Config): number {
   return L < 6 ? L : 0;
 }
 
+/**
+ * 4x2 com 2 folgas por semana: o par de folga recua um dia por semana (blocos de 4 dias de trabalho)
+ * e, a cada 7 semanas, uma semana com segunda e domingo fecha o ciclo. Toda semana do calendário tem
+ * exatamente 2 folgas, cada dia da semana recebe folga 2 vezes no ciclo e ninguém passa de 5 dias seguidos.
+ */
+export const SEQ_4X2_WEEKLY: [number, number][] = [[5, 6], [4, 5], [3, 4], [2, 3], [1, 2], [0, 1], [0, 6]];
+
 /** Quantas fases distintas o modelo tem (quantos "pontos de partida" uma pessoa pode ter). */
 export function phaseCount(cfg: Config): number {
   switch (cfg.model) {
     case '5x2': return cfg.rotate ? (sundayCycle5x2(cfg) ? 5 * sundayCycle5x2(cfg) : seq5x2(cfg).length) : 6;
     case '6x1': return cfg.rotate ? seq6x1(cfg).length : 7;
-    case '4x2': return 6;
+    case '4x2': return cfg.weekly2 ? 7 : 6;
     case '12x36': return 2;
     default: {
       const s = cycleShape(cfg);
@@ -80,6 +87,12 @@ export function phaseLabel(cfg: Config, p: number): string {
     }
     case '6x1': return cfg.rotate ? `Começa com folga ${DN[seq6x1(cfg)[p]]}` : `Folga ${DN[p]}`;
     case '12x36': return p === 0 ? 'Equipe A' : 'Equipe B';
+    case '4x2':
+      if (cfg.weekly2) {
+        const [a, b] = SEQ_4X2_WEEKLY[p % 7];
+        return `Começa com folga ${DN[a]} e ${DN[b]}`;
+      }
+      return `Fase ${p + 1}`;
     default: return `Fase ${p + 1}`;
   }
 }
@@ -129,8 +142,13 @@ export function patternOff(cfg: Config, phase: number, d: number, w: number, wd:
       const k = (phase + w) % seq.length;
       return wd === seq[k] || (k === 0 && w > 0 && wd === 0);
     }
-    case '4x2':
+    case '4x2': {
+      if (cfg.weekly2) {
+        const pair = SEQ_4X2_WEEKLY[(phase + w) % 7];
+        return wd === pair[0] || wd === pair[1];
+      }
       return (d + phase) % 6 >= 4;
+    }
     case '12x36':
       return (d + phase) % 2 === 1;
     default: {

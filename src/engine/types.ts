@@ -59,6 +59,8 @@ export interface Config {
   customOff: number;
   /** Folgas rotativas (5x2 e 6x1). */
   rotate: boolean;
+  /** 4x2 com exatamente 2 folgas em cada semana do calendário (em vez do ciclo contínuo de 6 dias). */
+  weekly2: boolean;
   start: string;
   weeks: number;
 

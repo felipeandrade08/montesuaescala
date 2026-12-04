@@ -68,6 +68,13 @@ export function Sidebar({ plan, sc, update, toast }: Props) {
             <NumberField id="co" label="Dias de folga" value={cfg.customOff} min={1} max={7} onChange={(v) => update((p) => resetPhases({ ...p, cfg: { ...p.cfg, customOff: v } }), 'co')} />
           </div>
         )}
+        {cfg.model === '4x2' && (
+          <div className="f">
+            <span className="lab">Folgas na semana</span>
+            <Seg label="Folgas da 4x2" accent value={cfg.weekly2 ? 'w' : 'c'} options={[{ v: 'w', label: 'Sempre 2 por semana' }, { v: 'c', label: 'Ciclo contínuo' }]} onChange={(v) => update((p) => resetPhases({ ...p, cfg: { ...p.cfg, weekly2: v === 'w' } }))} />
+            <small>{cfg.weekly2 ? 'Cada semana tem exatamente 2 folgas para cada pessoa. Os dias de folga andam pela semana, em blocos de 4 dias de trabalho (às vezes 5).' : 'Ciclo fixo de 4 dias de trabalho e 2 de folga, sem olhar a semana: em algumas semanas a pessoa folga 3 dias.'}</small>
+          </div>
+        )}
         {(cfg.model === '5x2' || cfg.model === '6x1') && (
           <div className="f">
             <span className="lab">Folgas</span>
