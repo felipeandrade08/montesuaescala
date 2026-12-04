@@ -2,7 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CellMenu, type MenuTarget } from './components/cells';
 import { AUTHOR, Credits, useCreditsOnOpen } from './components/Credits';
 import { DayView } from './components/DayView';
-import { Alerts, Fairness, Staffing, WeekdayCoverage } from './components/Insights';
+import { Guide } from './components/Guide';
+import { PrintCenter, PrintDoc, type DocKind, type PrintOpts } from './components/PrintCenter';
+import { SwapDialog, swapText } from './components/SwapDialog';
+import { inkOn } from './components/cells';
+import { Alerts, Fairness, PointsBoard, Staffing, WeekdayCoverage } from './components/Insights';
 import { PersonView } from './components/PersonView';
 import { Sidebar } from './components/Sidebar';
 import { Timeline } from './components/Timeline';
@@ -12,6 +16,7 @@ import { addDays, fmtDMY, parseISO, today } from './engine/dates';
 import { download, toCSV, toICS, toJSON, toWhatsApp } from './engine/export';
 import { generate } from './engine/generate';
 import type { OptimizeResult } from './engine/optimize';
+import type { Swap } from './engine/swap';
 import { normalizePlan } from './engine/presets';
 import { encodePlan } from './engine/share';
 import { staffing } from './engine/staffing';
@@ -19,12 +24,13 @@ import { personStats, validate } from './engine/validate';
 import type { Schedule } from './engine/types';
 import { usePlan } from './store';
 
-type View = 'semana' | 'geral' | 'dia' | 'pessoa';
-const VIEWS: { v: View; label: string; icon: string }[] = [
-  { v: 'semana', label: 'Semanas', icon: 'grid' },
-  { v: 'geral', label: 'Visão geral', icon: 'rows' },
-  { v: 'dia', label: '24 horas', icon: 'clock' },
-  { v: 'pessoa', label: 'Por pessoa', icon: 'user' },
+type View = 'semana' | 'geral' | 'dia' | 'pessoa' | 'guia';
+const VIEWS: { v: View; label: string; short: string; icon: string }[] = [
+  { v: 'semana', label: 'Semanas', short: 'Semanas', icon: 'grid' },
+  { v: 'geral', label: 'Visão geral', short: 'Geral', icon: 'rows' },
+  { v: 'dia', label: '24 horas', short: '24h', icon: 'clock' },
+  { v: 'pessoa', label: 'Por pessoa', short: 'Pessoa', icon: 'user' },
+  { v: 'guia', label: 'Guia', short: 'Guia', icon: 'check' },
 ];
 
 export default function App() {
@@ -39,6 +45,21 @@ export default function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const credits = useCreditsOnOpen();
+  const [swapStart, setSwapStart] = useState<{ aId: string; iso: string } | null>(null);
+  const [lastSwap, setLastSwap] = useState<Swap | undefined>(undefined);
+  const [printOpen, setPrintOpen] = useState<DocKind | null>(null);
+  const [printing, setPrinting] = useState<PrintOpts | null>(null);
+
+  useEffect(() => {
+    const done = () => setPrinting(null);
+    window.addEventListener('afterprint', done);
+    return () => window.removeEventListener('afterprint', done);
+  }, []);
+  const doPrint = (o: PrintOpts) => {
+    setPrintOpen(null);
+    setPrinting(o);
+    setTimeout(() => window.print(), 150);
+  };
 
   const sc = useMemo(() => generate(plan), [plan]);
   const issues = useMemo(() => validate(sc), [sc]);
@@ -115,7 +136,11 @@ export default function App() {
     { label: 'Planilha (CSV para Excel)', icon: 'down', run: () => download(`escala-${plan.cfg.start}.csv`, toCSV(sc), 'text/csv;charset=utf-8') },
     { label: 'Agenda da equipe (.ics)', icon: 'cal', run: () => download(`escala-equipe-${plan.cfg.start}.ics`, toICS(sc, plan.people.map((_, i) => i)), 'text/calendar') },
     { label: 'Copiar semana para o WhatsApp', icon: 'copy', run: async () => toast((await copyText(toWhatsApp(sc, currentWeek))) ? 'Semana copiada. É só colar no WhatsApp.' : 'Não consegui copiar.') },
-    { label: 'Imprimir ou salvar em PDF', icon: 'print', run: () => setTimeout(() => window.print(), 50) },
+    { label: 'Mandar a semana por e-mail', icon: 'share', run: () => {
+      const body = toWhatsApp(sc, currentWeek).replace(/\*/g, '');
+      location.href = `mailto:?subject=${encodeURIComponent(`Escala da semana${plan.cfg.brand.name ? ' · ' + plan.cfg.brand.name : ''}`)}&body=${encodeURIComponent(body)}`;
+    } },
+    { label: 'Imprimir ou salvar em PDF', icon: 'print', run: () => setPrintOpen('mural') },
     { label: 'Salvar arquivo da escala (.json)', icon: 'down', run: () => download(`montesuaescala-${plan.cfg.start}.json`, toJSON(plan), 'application/json') },
     { label: 'Abrir arquivo da escala', icon: 'up', run: () => fileRef.current?.click() },
   ];
@@ -130,13 +155,21 @@ export default function App() {
   const minTeam = real.length ? Math.min(...real.map((d) => d.total)) : 0;
   const end = addDays(parseISO(plan.cfg.start), plan.cfg.weeks * 7 - 1);
   const modelName = plan.cfg.model === 'custom' ? `${plan.cfg.customWork}x${plan.cfg.customOff}` : plan.cfg.model;
+  const bc = plan.cfg.brand.color;
+  const brandStyle = bc && bc.toLowerCase() !== '#4fb3e8' ? ({ ['--band' as string]: bc, ['--bandink' as string]: inkOn(bc) } as React.CSSProperties) : undefined;
   const headline = issues.length === 0 ? 'Escala pronta e dentro das regras' : errors ? `${errors} ${errors === 1 ? 'problema' : 'problemas'} de descanso para resolver` : lowDays ? `${lowDays} ${lowDays === 1 ? 'dia fica' : 'dias ficam'} abaixo do mínimo` : `${issues.length} ${issues.length === 1 ? 'ponto' : 'pontos'} de atenção na escala`;
 
   return (
     <>
-      <header className="top">
+      <header className={'top' + (brandStyle ? ' branded' : '')} style={brandStyle}>
         <div className="wrap top-in">
           <div className="brand">
+            {plan.cfg.brand.name || plan.cfg.brand.logo ? (
+              <div className="logo co">
+                {plan.cfg.brand.logo ? <img src={plan.cfg.brand.logo} alt="" /> : <span className="co-mark">{plan.cfg.brand.name.slice(0, 2).toUpperCase()}</span>}
+                <span>{plan.cfg.brand.name || 'Minha empresa'}</span>
+              </div>
+            ) : (
             <a className="logo" href="./" aria-label="Monte sua Escala">
               <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
                 <rect x="2" y="6" width="36" height="32" rx="8" fill="#10223a" />
@@ -145,6 +178,7 @@ export default function App() {
               </svg>
               <span>Monte sua Escala</span>
             </a>
+            )}
             <h1>{headline}</h1>
             <p className="sum">
               {modelName}{(plan.cfg.model === '5x2' || plan.cfg.model === '6x1') ? (plan.cfg.rotate ? ' rotativa' : ' fixa') : ''}
@@ -174,7 +208,8 @@ export default function App() {
             {VIEWS.map((x) => (
               <button key={x.v} type="button" aria-pressed={view === x.v} onClick={() => setView(x.v)}>
                 <Icon n={x.icon} size={17} />
-                <span>{x.label}</span>
+                <span className="tl-long">{x.label}</span>
+                <span className="tl-short">{x.short}</span>
               </button>
             ))}
           </nav>
@@ -184,7 +219,8 @@ export default function App() {
             <button type="button" className={'btn org' + (busy ? ' busy' : '')} onClick={runOptimize} disabled={busy || !plan.people.length} title="Testa todas as combinações de folga e turno e fica com a melhor">
               <Icon n="spark" /> {busy ? 'Otimizando…' : 'Otimizar'}
             </button>
-            <button type="button" className="btn" onClick={share}><Icon n="share" /> <span className="hide-s">Compartilhar</span></button>
+            <button type="button" className="btn" onClick={() => setPrintOpen('mural')} aria-label="Imprimir"><Icon n="print" /> <span className="hide-s">Imprimir</span></button>
+            <button type="button" className="btn" onClick={share} aria-label="Compartilhar"><Icon n="share" /> <span className="hide-s">Compartilhar</span></button>
             <div className="dd">
               <button type="button" className="btn dark" aria-expanded={exportOpen} onClick={() => setExportOpen(!exportOpen)}><Icon n="down" /> <span className="hide-s">Exportar</span></button>
               {exportOpen && (
@@ -237,7 +273,8 @@ export default function App() {
               {view === 'geral' && <Timeline sc={sc} onCell={setMenu} animKey={animKey} />}
               {view === 'dia' && <DayView sc={sc} dayIdx={dayIdx} setDayIdx={setDayIdx} />}
               {view === 'pessoa' && <PersonView sc={sc} pi={pi} setPi={setPi} onCell={setMenu} />}
-              <Legend sc={sc} />
+              {view === 'guia' && <Guide plan={plan} update={update} toast={toast} />}
+              {view !== 'guia' && <Legend sc={sc} />}
             </>
           )}
         </section>
@@ -257,9 +294,16 @@ export default function App() {
                 <WeekdayCoverage sc={sc} />
               </div>
             </div>
-            <div className="ins">
-              <h2>Quantas pessoas você precisa</h2>
-              <Staffing sc={sc} update={update} />
+            <div className="ins-col">
+              <div className="ins">
+                <h2>Placar de justiça</h2>
+                <p className="mute">Fim de semana, feriado e noite valem mais. Quanto mais perto da média, mais justo o rodízio.</p>
+                <PointsBoard sc={sc} update={update} toast={toast} />
+              </div>
+              <div className="ins">
+                <h2>Quantas pessoas você precisa</h2>
+                <Staffing sc={sc} update={update} />
+              </div>
             </div>
             <div className="ins ins-wide">
               <h2>Equilíbrio entre a equipe</h2>
@@ -280,7 +324,23 @@ export default function App() {
         </div>
       </footer>
 
-      {menu && <CellMenu target={menu} sc={sc} update={update} onClose={() => setMenu(null)} />}
+      {menu && <CellMenu target={menu} sc={sc} update={update} onClose={() => setMenu(null)} onSwap={(aId, iso) => setSwapStart({ aId, iso })} />}
+      {swapStart && (
+        <SwapDialog
+          sc={sc}
+          start={swapStart}
+          onClose={() => setSwapStart(null)}
+          onApply={async (next, sw) => {
+            update(() => next);
+            setLastSwap(sw);
+            setSwapStart(null);
+            const ok = await copyText(swapText(next, sw));
+            toast(ok ? 'Troca feita e mensagem copiada para o WhatsApp. O comprovante está em Imprimir.' : 'Troca feita. O comprovante está em Imprimir.');
+          }}
+        />
+      )}
+      {printOpen && <PrintCenter sc={sc} lastSwap={lastSwap} initial={printOpen} onPrint={doPrint} onClose={() => setPrintOpen(null)} />}
+      <div id="print-root">{printing && <PrintDoc sc={sc} o={printing} />}</div>
       {toastNode}
       <Credits open={credits.open} onClose={credits.close} />
     </>

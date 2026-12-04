@@ -21,8 +21,10 @@ export function Sidebar({ plan, sc, update, toast }: Props) {
 
   return (
     <aside className="side">
-      <section className="box">
-        <h2>Comece por um modelo pronto</h2>
+      <BrandBox plan={plan} setCfg={setCfg} toast={toast} />
+
+      <details className="box">
+        <summary><h2>Modelos por tipo de negócio</h2></summary>
         <div className="presets">
           {PRESETS.map((pr) => (
             <button
@@ -30,7 +32,10 @@ export function Sidebar({ plan, sc, update, toast }: Props) {
               className="preset"
               type="button"
               onClick={() => {
-                update(() => pr.build());
+                update((cur) => {
+                  const n = pr.build();
+                  return { ...n, cfg: { ...n.cfg, brand: cur.cfg.brand, checklist: cur.cfg.checklist, points: cur.cfg.points } };
+                });
                 toast(`Modelo "${pr.label}" carregado. Dá pra desfazer.`);
               }}
             >
@@ -39,7 +44,8 @@ export function Sidebar({ plan, sc, update, toast }: Props) {
             </button>
           ))}
         </div>
-      </section>
+        <p className="desc">Carrega uma escala de exemplo para o seu tipo de negócio. Sua marca é mantida e dá para desfazer.</p>
+      </details>
 
       <details className="box" open>
         <summary><h2>Modelo de escala</h2></summary>
@@ -326,6 +332,81 @@ function HolidaysBox({ plan, sc, setCfg }: { plan: Plan; sc: Schedule; setCfg: (
         <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Aniversário da cidade" aria-label="Nome do feriado" maxLength={40} />
         <button type="submit" className="btn dark">Adicionar</button>
       </form>
+    </details>
+  );
+}
+
+/* ---------- Sua empresa ---------- */
+
+const BRAND_COLORS = ['#4fb3e8', '#1f7fb8', '#22a06b', '#e0457b', '#8b5cf6', '#ff7a1a', '#c99a06', '#10223a'];
+
+/** Reduz a imagem para no máximo 256 px e devolve um data URL leve. */
+function shrink(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 256 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * k));
+      c.height = Math.max(1, Math.round(img.height * k));
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/png'));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('imagem'));
+    };
+    img.src = url;
+  });
+}
+
+function BrandBox({ plan, setCfg, toast }: { plan: Plan; setCfg: (p: Partial<Config>, c?: string) => void; toast: (t: string) => void }) {
+  const b = plan.cfg.brand;
+  const set = (patch: Partial<Config['brand']>, c?: string) => setCfg({ brand: { ...b, ...patch } }, c);
+  const [startOpen] = useState(!b.name);
+  return (
+    <details className="box" open={startOpen}>
+      <summary><h2>Sua empresa</h2></summary>
+      <div className="brand-row">
+        <label className="logo-pick" style={{ background: b.logo ? 'var(--bg)' : b.color }} title="Trocar logo">
+          {b.logo ? <img src={b.logo} alt="Logo da empresa" /> : <span>{(b.name || 'Logo').slice(0, 2).toUpperCase()}</span>}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/svg+xml"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f) return;
+              try {
+                set({ logo: await shrink(f) });
+              } catch {
+                toast('Não consegui abrir essa imagem.');
+              }
+            }}
+          />
+        </label>
+        <div className="f" style={{ marginTop: 0, flex: 1 }}>
+          <label htmlFor="bname">Nome da empresa</label>
+          <input id="bname" type="text" value={b.name} maxLength={48} placeholder="Ex.: Padaria Pão Quente" onChange={(e) => set({ name: e.target.value }, 'bname')} />
+        </div>
+      </div>
+      {b.logo && <button type="button" className="link" onClick={() => set({ logo: '' })}>Remover logo</button>}
+      <div className="f">
+        <span className="lab">Cor da marca</span>
+        <div className="swatches">
+          {BRAND_COLORS.map((c) => (
+            <button key={c} type="button" aria-label={`Cor ${c}`} aria-pressed={b.color === c} style={{ background: c }} onClick={() => set({ color: c })} />
+          ))}
+          <input type="color" value={b.color} aria-label="Outra cor" onChange={(e) => set({ color: e.target.value }, 'bcolor')} />
+        </div>
+      </div>
+      <div className="f">
+        <label htmlFor="bman">Responsável pela escala</label>
+        <input id="bman" type="text" value={b.manager} maxLength={48} placeholder="Ex.: Carla, gerente" onChange={(e) => set({ manager: e.target.value }, 'bman')} />
+      </div>
+      <p className="desc">Aparecem no topo, na impressão, no aviso do mural e nas mensagens.</p>
     </details>
   );
 }

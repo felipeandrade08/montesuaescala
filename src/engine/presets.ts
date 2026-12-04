@@ -35,8 +35,13 @@ export function baseConfig(): Config {
     sundayEveryWeeks: 7,
     weeklyHoursLimit: 44,
     overrides: {},
+    brand: { name: '', logo: '', color: '#4fb3e8', manager: '' },
+    points: { ...DEFAULT_POINTS },
+    checklist: {},
   };
 }
+
+export const DEFAULT_POINTS = { weekday: 1, saturday: 2, sunday: 3, holiday: 4, night: 1 };
 
 export function withMin(key: keyof typeof SHIFT_PRESETS, min: number): Shift[] {
   return SHIFT_PRESETS[key].shifts.map((s) => ({ ...s, min }));
@@ -49,17 +54,44 @@ export interface Preset {
   build: () => Plan;
 }
 
+const tpl = (shifts: Omit<Shift, 'min' | 'id' | 'color'>[], mins: number[]): Shift[] =>
+  shifts.map((x, i) => ({ ...x, id: 's' + i, color: ['#f2b631', '#4fb3e8', '#3b4bc8'][i % 3], min: mins[i] ?? 1 }));
+
 export const PRESETS: Preset[] = [
   {
     id: 'comercio',
-    label: 'Loja ou comércio',
+    label: 'Loja',
     desc: '5x2 rotativa, expediente único, domingo livre a cada 3 semanas.',
-    build: () => ({ cfg: { ...baseConfig(), sundayEveryWeeks: 3 }, people: makePeople(7) }),
+    build: () => ({ cfg: { ...baseConfig(), single: { start: '09:00', end: '18:00', min: 4 }, sundayEveryWeeks: 3 }, people: makePeople(7) }),
+  },
+  {
+    id: 'padaria',
+    label: 'Padaria',
+    desc: '6x1 rotativa em 2 turnos, abrindo às 6h.',
+    build: () => ({ cfg: { ...baseConfig(), model: '6x1', useShifts: true, shifts: tpl([{ name: 'Manhã', start: '05:40', end: '14:00' }, { name: 'Tarde', start: '13:40', end: '22:00' }], [3, 2]), sundayEveryWeeks: 3 }, people: makePeople(7) }),
+  },
+  {
+    id: 'mercado',
+    label: 'Mercadinho',
+    desc: '6x1 rotativa em 2 turnos, domingo a cada 3 semanas.',
+    build: () => ({ cfg: { ...baseConfig(), model: '6x1', useShifts: true, shifts: withMin('dois', 3), sundayEveryWeeks: 3 }, people: makePeople(8) }),
+  },
+  {
+    id: 'salao',
+    label: 'Salão de beleza',
+    desc: '5x2 rotativa, das 9h às 19h, 3 profissionais por dia.',
+    build: () => ({ cfg: { ...baseConfig(), single: { start: '09:00', end: '19:00', min: 3 }, sundayEveryWeeks: 3 }, people: makePeople(5) }),
+  },
+  {
+    id: 'lanchonete',
+    label: 'Lanchonete',
+    desc: '6x1 em turnos de tarde e noite, até a meia-noite.',
+    build: () => ({ cfg: { ...baseConfig(), model: '6x1', useShifts: true, shifts: tpl([{ name: 'Tarde', start: '11:00', end: '19:20' }, { name: 'Noite', start: '15:40', end: '00:00' }], [2, 3]), sundayEveryWeeks: 7 }, people: makePeople(7) }),
   },
   {
     id: 'industria',
     label: 'Fábrica 24 horas',
-    desc: '4x2 em 3 turnos (manhã, tarde e noite), 3 pessoas por turno.',
+    desc: '4x2 em 3 turnos (manhã, tarde e noite), 5 pessoas por turno.',
     build: () => ({ cfg: { ...baseConfig(), model: '4x2', useShifts: true, shifts: withMin('tres', 3), shiftRotation: 'fixed' }, people: makePeople(15) }),
   },
   {
@@ -69,15 +101,21 @@ export const PRESETS: Preset[] = [
     build: () => ({ cfg: { ...baseConfig(), model: '12x36', useShifts: true, shifts: withMin('diaNoite', 2), shiftRotation: 'fixed' }, people: makePeople(8) }),
   },
   {
+    id: 'farmacia',
+    label: 'Farmácia 24 horas',
+    desc: '12x36 dia e noite, 1 farmacêutico por plantão.',
+    build: () => ({ cfg: { ...baseConfig(), model: '12x36', useShifts: true, shifts: withMin('diaNoite', 1), shiftRotation: 'fixed' }, people: makePeople(4) }),
+  },
+  {
     id: 'atendimento',
-    label: 'Restaurante ou atendimento',
+    label: 'Restaurante',
     desc: '6x1 em 2 turnos, folga rotativa, 3 pessoas por turno.',
     build: () => ({ cfg: { ...baseConfig(), model: '6x1', useShifts: true, shifts: withMin('dois', 3), shiftRotation: 'fixed', sundayEveryWeeks: 7 }, people: makePeople(8) }),
   },
 ];
 
 export function samplePlan(): Plan {
-  return PRESETS[1].build();
+  return PRESETS.find((p) => p.id === 'industria')!.build();
 }
 
 /** Completa um plano vindo do armazenamento, de um link ou de um arquivo com os campos que faltarem. */
@@ -86,7 +124,15 @@ export function normalizePlan(input: unknown): Plan | null {
   const p = input as Partial<Plan>;
   if (!p.cfg || !Array.isArray(p.people)) return null;
   const base = baseConfig();
-  const cfg: Config = { ...base, ...p.cfg, single: { ...base.single, ...(p.cfg.single ?? {}) }, overrides: { ...(p.cfg.overrides ?? {}) } };
+  const cfg: Config = {
+    ...base,
+    ...p.cfg,
+    single: { ...base.single, ...(p.cfg.single ?? {}) },
+    overrides: { ...(p.cfg.overrides ?? {}) },
+    brand: { ...base.brand, ...(p.cfg.brand ?? {}) },
+    points: { ...base.points, ...(p.cfg.points ?? {}) },
+    checklist: { ...(p.cfg.checklist ?? {}) },
+  };
   cfg.weeks = Math.min(52, Math.max(1, Number(cfg.weeks) || 12));
   const people: Person[] = p.people.map((x, j) => ({
     id: String(x.id ?? uid()),

@@ -4,6 +4,9 @@ import { makePeople } from '../engine/presets';
 import { staffing } from '../engine/staffing';
 import type { Issue, IssueType, Schedule } from '../engine/types';
 import { personStats } from '../engine/validate';
+import { generate } from '../engine/generate';
+import { pointsBoard } from '../engine/points';
+import { applySwap, suggestBalance } from '../engine/swap';
 import type { Update } from '../store';
 import { Icon } from './ui';
 
@@ -154,6 +157,89 @@ export function WeekdayCoverage({ sc }: { sc: Schedule }) {
         );
       })}
       {minTot > 0 && <p className="mute small">A linha marca o mínimo somado ({minTot} {minTot === 1 ? 'pessoa' : 'pessoas'}).</p>}
+    </div>
+  );
+}
+
+/** Placar de justiça: fim de semana, feriado e noite valem mais pontos. */
+export function PointsBoard({ sc, update, toast }: { sc: Schedule; update: Update; toast: (t: string) => void }) {
+  const pts = useMemo(() => pointsBoard(sc), [sc]);
+  const [busy, setBusy] = useState(false);
+  const [edit, setEdit] = useState(false);
+  const w = sc.plan.cfg.points;
+  const max = Math.max(1, ...pts.map((p) => p.total));
+  const avg = pts.reduce((a, p) => a + p.total, 0) / Math.max(1, pts.length);
+  const spread = pts.length ? Math.max(...pts.map((p) => p.total)) - Math.min(...pts.map((p) => p.total)) : 0;
+  const fair = spread <= Math.max(3, avg * 0.06);
+  const order = sc.plan.people.map((p, i) => ({ p, i, v: pts[i] })).sort((a, b) => b.v.total - a.v.total);
+  const multi = sc.shifts.length > 1;
+
+  const balance = () => {
+    setBusy(true);
+    setTimeout(() => {
+      let plan = sc.plan;
+      let cur = sc;
+      let n = 0;
+      for (; n < 6; n++) {
+        const sug = suggestBalance(plan, cur);
+        if (!sug) break;
+        plan = applySwap(plan, cur, sug.swap);
+        cur = generate(plan);
+      }
+      setBusy(false);
+      if (!n) {
+        toast('Não achei troca que melhore o placar sem quebrar alguma regra.');
+        return;
+      }
+      update(() => plan);
+      toast(`${n} ${n === 1 ? 'troca feita' : 'trocas feitas'} para equilibrar o placar. Dá para desfazer.`);
+    }, 30);
+  };
+
+  const setW = (k: keyof typeof w, v: number) => update((p) => ({ ...p, cfg: { ...p.cfg, points: { ...p.cfg.points, [k]: Math.max(0, Math.min(10, v)) } } }), 'pts' + k);
+
+  return (
+    <div className="points">
+      <p className={'fair ' + (fair ? 'ok' : 'warn')}>
+        <Icon n={fair ? 'check' : 'alert'} size={18} />
+        {fair ? 'Rodízio equilibrado' : `Diferença de ${spread} pontos entre quem está mais e menos carregado`}
+      </p>
+      <div className="pts-rows">
+        {order.map(({ p, v }) => (
+          <div key={p.id} className="pts-row">
+            <span className="nm"><i className="dot" style={{ background: p.color }} />{p.name}</span>
+            <div className="pts-bar">
+              <i style={{ width: `${(v.total / max) * 100}%` }} />
+              <em style={{ left: `${(avg / max) * 100}%` }} />
+            </div>
+            <span className="num pts-n">{v.total}</span>
+            <span className="pts-d mute small">{v.saturdays} sáb · {v.sundays} dom · {v.holidays} fer{multi ? ` · ${v.nights} noites` : ''}</span>
+          </div>
+        ))}
+      </div>
+      {multi && sc.plan.cfg.shiftRotation === 'fixed' && Math.max(...pts.map((x) => x.nights)) - Math.min(...pts.map((x) => x.nights)) > 4 && (
+        <div className="hint">
+          <p>Quem está fixo na noite acumula mais pontos. Com o rodízio de turnos, todo mundo passa pela noite de tempos em tempos.</p>
+          <button type="button" className="btn dark" onClick={() => { update((p) => ({ ...p, cfg: { ...p.cfg, shiftRotation: 'monthly' } })); toast('Rodízio mensal de turnos ligado.'); }}>Ligar rodízio mensal de turnos</button>
+        </div>
+      )}
+      <p className="mute small">Dia útil vale {w.weekday}, sábado {w.saturday}, domingo {w.sunday}, feriado {w.holiday}{multi ? `, noite +${w.night}` : ''}. A linha marca a média.</p>
+      <div className="row wrap">
+        <button type="button" className="btn org" onClick={balance} disabled={busy || fair}>
+          <Icon n="spark" size={16} /> {busy ? 'Equilibrando…' : 'Equilibrar com trocas'}
+        </button>
+        <button type="button" className="btn ghost" onClick={() => setEdit(!edit)} aria-expanded={edit}>Ajustar pesos</button>
+      </div>
+      {edit && (
+        <div className="weights">
+          {([['weekday', 'Dia útil'], ['saturday', 'Sábado'], ['sunday', 'Domingo'], ['holiday', 'Feriado'], ['night', 'Extra noite']] as const).map(([k, l]) => (
+            <label key={k}>
+              <span>{l}</span>
+              <input type="number" min={0} max={10} value={w[k]} onChange={(e) => setW(k, Number(e.target.value) || 0)} />
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

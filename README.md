@@ -27,6 +27,14 @@ Os dados ficam só no navegador de quem usa. Não há servidor nem cadastro.
   - semanas acima de 44 horas (12x36 fica de fora, por ter regime próprio);
   - dias ou turnos abaixo do mínimo.
 
+**Para o dia a dia da empresa**
+- **Sua empresa**: nome, logo, cor da marca e responsável pela escala, usados no topo, nas impressões e nas mensagens.
+- **Placar de justiça**: fim de semana, feriado e noite valem mais pontos (pesos ajustáveis). O botão "Equilibrar com trocas" faz trocas de folga que aproximam todo mundo da média sem quebrar regras.
+- **Troca de folga**: toque num dia, escolha com quem trocar e em que dia. O app confere as regras, aplica a troca, copia a mensagem para o WhatsApp e gera o comprovante para assinar.
+- **Impressão em uma folha A4**: escala para o mural, cartões individuais por pessoa, aviso de nova escala e comprovante de troca, com prévia antes de imprimir ou salvar em PDF.
+- **Guia de implantação**: checklist de transição em 4 semanas, roteiro de conversa com a equipe e checklist de fim de ano, com os itens marcados salvos junto da escala.
+- **Modelos por tipo de negócio**: loja, padaria, mercadinho, salão, lanchonete, fábrica 24h, hospital, farmácia 24h e restaurante.
+
 **Calendário**
 - Feriados nacionais calculados para qualquer ano, incluindo Sexta-feira Santa, Carnaval e Corpus Christi (estes dois como facultativos). Dá para incluir feriados estaduais e municipais.
 - Feriado pode ser folga geral.
@@ -43,7 +51,7 @@ Os dados ficam só no navegador de quem usa. Não há servidor nem cadastro.
 **Exportar e compartilhar**
 - Planilha CSV que abre direto no Excel, com acentos.
 - Agenda `.ics` da equipe ou de uma pessoa, para Google Agenda, Outlook ou iPhone.
-- Texto da semana pronto para colar no WhatsApp.
+- Texto da semana pronto para colar no WhatsApp ou mandar por e-mail.
 - Impressão e PDF.
 - Link de compartilhamento com a escala inteira dentro do link, comprimida, sem servidor.
 - Salvar e abrir a escala em arquivo `.json`.
@@ -80,6 +88,8 @@ src/
     validate.ts      alertas da CLT, cobertura e estatísticas por pessoa
     optimize.ts      busca local que melhora folgas e turnos
     staffing.ts      dimensionamento de equipe
+    points.ts        placar de justiça (pesos por fim de semana, feriado e noite)
+    swap.ts          troca de folga e sugestão de trocas para equilibrar o placar
     holidays.ts      feriados nacionais (Páscoa pelo algoritmo de Meeus)
     shifts.ts        turnos, horas e intervalos
     export.ts        CSV, ICS, WhatsApp e JSON

@@ -42,7 +42,7 @@ export interface MenuTarget {
 }
 
 /** Menu que abre ao tocar num dia: escolhe turno, folga ou volta ao automático. */
-export function CellMenu({ target, sc, update, onClose }: { target: MenuTarget; sc: Schedule; update: Update; onClose: () => void }) {
+export function CellMenu({ target, sc, update, onClose, onSwap }: { target: MenuTarget; sc: Schedule; update: Update; onClose: () => void; onSwap: (aId: string, iso: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: 0, top: 0 });
   const key = `${target.person.id}|${target.day.iso}`;
@@ -113,6 +113,11 @@ export function CellMenu({ target, sc, update, onClose }: { target: MenuTarget; 
             <i className="off" />
             Folga
           </button>
+          {(cell.s === 'T' || cell.s === 'F') && (
+            <button type="button" className="reset" onClick={() => { onClose(); onSwap(target.person.id, target.day.iso); }}>
+              Trocar com alguém…
+            </button>
+          )}
           {cur && (
             <button type="button" className="reset" onClick={() => set(null)}>
               Voltar ao automático

@@ -41,7 +41,7 @@ const icsEsc = (s: string) => s.replace(/[\\;,]/g, (c) => '\\' + c).replace(/\n/
 /** Agenda .ics (Google Agenda, Outlook, iPhone) com os dias de trabalho e folgas de uma ou mais pessoas. */
 export function toICS(sc: Schedule, personIdx: number[]): string {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Monte sua Escala//PT-BR', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Escala de trabalho', 'X-WR-TIMEZONE:America/Sao_Paulo'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Monte sua Escala//PT-BR', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${icsEsc(sc.plan.cfg.brand?.name ? `Escala · ${sc.plan.cfg.brand.name}` : 'Escala de trabalho')}`, 'X-WR-TIMEZONE:America/Sao_Paulo'];
   for (const i of personIdx) {
     const p = sc.plan.people[i];
     for (const d of sc.days) {
@@ -71,7 +71,8 @@ export function toWhatsApp(sc: Schedule, week: number): string {
   const days = sc.days.filter((d) => d.w === week);
   if (!days.length) return '';
   const multi = sc.shifts.length > 1;
-  const out = [`*Escala ${sc.plan.cfg.model === 'custom' ? `${sc.plan.cfg.customWork}x${sc.plan.cfg.customOff}` : sc.plan.cfg.model} · ${fmtDM(days[0].date)} a ${fmtDM(days[days.length - 1].date)}*`, ''];
+  const brand = sc.plan.cfg.brand?.name ? ` · ${sc.plan.cfg.brand.name}` : '';
+  const out = [`*Escala${brand} · ${sc.plan.cfg.model === 'custom' ? `${sc.plan.cfg.customWork}x${sc.plan.cfg.customOff}` : sc.plan.cfg.model} · ${fmtDM(days[0].date)} a ${fmtDM(days[days.length - 1].date)}*`, ''];
   if (multi) {
     for (const d of days) {
       out.push(`*${DN[d.wd]} ${fmtDM(d.date)}*${d.hol ? ` (${d.hol.name})` : ''}`);

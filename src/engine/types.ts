@@ -68,6 +68,30 @@ export interface Config {
   weeklyHoursLimit: number;
 
   overrides: Record<string, OverrideValue>;
+
+  /** Identidade da empresa, usada no topo, na impressão e nas mensagens. */
+  brand: Brand;
+  /** Pesos do placar de justiça. */
+  points: PointWeights;
+  /** Itens marcados no guia de implantação. */
+  checklist: Record<string, boolean>;
+}
+
+export interface Brand {
+  name: string;
+  /** Logo como data URL (PNG ou JPEG reduzido). */
+  logo: string;
+  color: string;
+  /** Quem responde pela escala (aparece no aviso do mural). */
+  manager: string;
+}
+
+export interface PointWeights {
+  weekday: number;
+  saturday: number;
+  sunday: number;
+  holiday: number;
+  night: number;
 }
 
 export interface Plan {
