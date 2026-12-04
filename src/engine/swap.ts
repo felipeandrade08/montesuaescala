@@ -117,3 +117,56 @@ export function suggestBalance(plan: Plan, sc: Schedule): { swap: Swap; gain: nu
   }
   return null;
 }
+
+export interface Move {
+  a: string;
+  /** Dia em que A folgava e passa a trabalhar. */
+  from: string;
+  /** Dia em que A trabalhava e passa a folgar. */
+  to: string;
+}
+
+/** Dias da mesma semana para onde A pode mudar a folga (ou de onde pode trazê-la). */
+export function moveOptions(sc: Schedule, aId: string, iso: string): string[] {
+  const ia = idx(sc, aId);
+  const day = dayOf(sc, iso);
+  if (ia < 0 || !day) return [];
+  const st = day.cells[ia].s;
+  if (st !== 'T' && st !== 'F') return [];
+  return sc.days.filter((d) => d.w === day.w && d.iso !== iso && d.cells[ia].s === (st === 'F' ? 'T' : 'F')).map((d) => d.iso);
+}
+
+export function normalizeMove(sc: Schedule, aId: string, iso: string, other: string): Move {
+  const ia = idx(sc, aId);
+  return dayOf(sc, iso)!.cells[ia].s === 'F' ? { a: aId, from: iso, to: other } : { a: aId, from: other, to: iso };
+}
+
+/**
+ * Confere a mudança: se o novo dia de folga fica abaixo do mínimo, procura alguém que folga nesse dia
+ * e trabalha no dia antigo para trocar também, fechando o buraco.
+ */
+export function checkMove(sc: Schedule, m: Move): { hole: boolean; fixWith?: string } {
+  const ia = idx(sc, m.a);
+  const to = dayOf(sc, m.to)!;
+  const from = dayOf(sc, m.from)!;
+  const k = to.cells[ia].shift;
+  if (k < 0) return { hole: false };
+  const hole = to.need[k] > 0 && to.cov[k] - 1 < to.need[k];
+  if (!hole) return { hole: false };
+  const fix = sc.plan.people.find((_, i) => i !== ia && to.cells[i].s === 'F' && from.cells[i].s === 'T' && from.cells[i].shift === k);
+  return { hole: true, fixWith: fix?.id };
+}
+
+export function applyMove(plan: Plan, sc: Schedule, m: Move, fixWith?: string): Plan {
+  const ia = idx(sc, m.a);
+  const to = dayOf(sc, m.to)!;
+  const shiftA = sc.shifts[to.cells[ia].shift]?.id ?? sc.shifts[sc.baseShift[ia]].id;
+  const ov: Record<string, OverrideValue> = { ...plan.cfg.overrides };
+  ov[`${m.a}|${m.from}`] = `T:${shiftA}`;
+  ov[`${m.a}|${m.to}`] = 'F';
+  if (fixWith) {
+    ov[`${fixWith}|${m.to}`] = `T:${shiftA}`;
+    ov[`${fixWith}|${m.from}`] = 'F';
+  }
+  return { ...plan, cfg: { ...plan.cfg, overrides: ov } };
+}

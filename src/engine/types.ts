@@ -12,6 +12,15 @@ export interface Shift {
   min: number;
 }
 
+/** Uma função que alguém precisa cobrir no dia (balcão, caixa, chapa...). */
+export interface Role {
+  id: string;
+  name: string;
+  color: string;
+  /** Mínimo de pessoas nessa função, por dia e por turno. */
+  min: number;
+}
+
 export type AbsenceKind = 'ferias' | 'atestado' | 'outro';
 
 export interface Absence {
@@ -30,6 +39,8 @@ export interface Person {
   /** Fase no ciclo do modelo, ou -1 para automática. */
   phase: number;
   absences: Absence[];
+  /** Funções que a pessoa sabe fazer (vazio = faz de tudo). */
+  roles: string[];
 }
 
 export interface CustomHoliday {
@@ -65,7 +76,20 @@ export interface Config {
   maxConsecutive: number;
   minRestHours: number;
   sundayEveryWeeks: number;
+  /** Limite de horas por semana; -1 segue a EC 141/2026 pela data (44h, 42h, 40h). */
   weeklyHoursLimit: number;
+  /** Folgas mínimas por semana (2 pela EC 141/2026). */
+  minOffPerWeek: number;
+  /** Horas normais por dia; acima disso precisa de acordo coletivo. */
+  maxDailyHours: number;
+
+  /** Funções da equipe. */
+  roles: Role[];
+  /** Dias de mais movimento (0 = segunda) e quantas pessoas a mais em cada turno. */
+  peakDays: number[];
+  peakExtra: number;
+  /** Valores para a conta de custos. */
+  costs: { salary: number; freela: number; charges: number };
 
   overrides: Record<string, OverrideValue>;
 
@@ -108,6 +132,8 @@ export interface Cell {
   shift: number;
   ov: boolean;
   abs?: AbsenceKind;
+  /** Índice da função do dia (quando há funções). */
+  role?: number;
 }
 
 export interface Holiday {
@@ -125,6 +151,10 @@ export interface Day {
   cells: Cell[];
   /** Pessoas trabalhando por turno. */
   cov: number[];
+  /** Mínimo de cada turno neste dia (já com o reforço dos dias de pico). */
+  need: number[];
+  /** Pessoas por turno em cada função: roleCov[turno][função]. */
+  roleCov: number[][];
   total: number;
 }
 
@@ -138,7 +168,7 @@ export interface Schedule {
   phase: number[];
 }
 
-export type IssueType = 'consecutive' | 'rest' | 'sunday' | 'hours' | 'coverage';
+export type IssueType = 'consecutive' | 'rest' | 'sunday' | 'hours' | 'coverage' | 'weekoff' | 'daily' | 'role';
 
 export interface Issue {
   type: IssueType;

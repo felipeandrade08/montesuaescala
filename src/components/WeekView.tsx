@@ -1,10 +1,11 @@
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { DL, DN, fmtDM, toISO, today } from '../engine/dates';
+import { legalWeeklyLimit } from '../engine/law';
+import { shiftLetter } from '../engine/shifts';
 import type { Day, Schedule } from '../engine/types';
-import { cellLabel, cellName, cellStyle, type MenuTarget } from './cells';
+import { Avatar } from './Avatar';
+import { cellName, cellStyle, inkOn, type MenuTarget } from './cells';
 import { Icon } from './ui';
-
-const PER_PAGE = 4;
 
 export function groupWeeks(sc: Schedule): { w: number; days: (Day | null)[] }[] {
   const map = new Map<number, (Day | null)[]>();
@@ -16,104 +17,162 @@ export function groupWeeks(sc: Schedule): { w: number; days: (Day | null)[] }[] 
   return [...map.entries()].sort((a, b) => a[0] - b[0]).map(([w, days]) => ({ w, days }));
 }
 
-export function WeekView({ sc, page, setPage, onCell, animKey }: { sc: Schedule; page: number; setPage: (p: number) => void; onCell: (t: MenuTarget) => void; animKey: string }) {
+/** Texto curto que aparece dentro da célula. */
+function CellBody({ sc, d, i }: { sc: Schedule; d: Day; i: number }) {
+  const c = d.cells[i];
+  if (c.s === 'T') {
+    if (sc.shifts.length > 1) return <>{shiftLetter(sc.shifts[c.shift], sc.shifts)}</>;
+    return <Icon n="check" size={18} />;
+  }
+  if (c.s === 'H') return <span className="tiny">FERIADO</span>;
+  if (c.s === 'A') return <span className="tiny">{c.abs === 'ferias' ? 'FÉRIAS' : c.abs === 'atestado' ? 'ATEST.' : 'FORA'}</span>;
+  return <span className="tiny">FOLGA</span>;
+}
+
+export function WeekView({ sc, week, setWeek, onCell, onDay, onWhats, onPdf, animKey }: { sc: Schedule; week: number; setWeek: (n: number) => void; onCell: (t: MenuTarget) => void; onDay: (d: Day) => void; onWhats: (w: number) => void; onPdf: () => void; animKey: string }) {
   const weeks = useMemo(() => groupWeeks(sc), [sc]);
-  const pages = Math.max(1, Math.ceil(weeks.length / PER_PAGE));
-  const pg = Math.min(page, pages - 1);
-  const shown = weeks.slice(pg * PER_PAGE, pg * PER_PAGE + PER_PAGE);
+  const k = Math.min(Math.max(0, week), weeks.length - 1);
+  const cur = weeks[k];
   const todayIso = toISO(today());
-  const todayWeek = weeks.findIndex((w) => w.days.some((d) => d?.iso === todayIso));
+  const chips = useRef<HTMLDivElement>(null);
   const multi = sc.shifts.length > 1;
+  const roles = sc.plan.cfg.roles;
+
+  useEffect(() => {
+    const el = chips.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    const box = chips.current;
+    if (el && box) {
+      const delta = el.getBoundingClientRect().left - box.getBoundingClientRect().left - (box.clientWidth - el.clientWidth) / 2;
+      box.scrollTo({ left: box.scrollLeft + delta, behavior: 'smooth' });
+    }
+  }, [k]);
+
+  if (!cur) return null;
+  const real = cur.days.filter(Boolean) as Day[];
+  const missing = real.filter((d) => d.need.some((n, j) => n > 0 && d.cov[j] < n));
+  const roleGaps = real.filter((d) => roles.some((r, j) => r.min > 0 && d.cov.some((c, s) => c > 0 && d.roleCov[s][j] < r.min)));
+  const offs = sc.plan.people.map((_, i) => real.filter((d) => d.cells[i].s !== 'T').length);
+  const sameOffs = real.length === 7 && offs.every((o) => o === offs[0]);
+  const limit = sc.plan.cfg.weeklyHoursLimit < 0 ? legalWeeklyLimit(real[real.length - 1].iso) : sc.plan.cfg.weeklyHoursLimit;
+  const bad = missing.length > 0 || roleGaps.length > 0;
 
   return (
-    <div>
-      <div className="pager">
-        <button className="btn icon" type="button" disabled={pg === 0} onClick={() => setPage(pg - 1)} aria-label="Semanas anteriores"><Icon n="left" /></button>
-        <span className="num">Semanas {pg * PER_PAGE + 1}–{Math.min(weeks.length, pg * PER_PAGE + PER_PAGE)} de {weeks.length}</span>
-        <button className="btn icon" type="button" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)} aria-label="Próximas semanas"><Icon n="right" /></button>
-        {todayWeek >= 0 && Math.floor(todayWeek / PER_PAGE) !== pg && (
-          <button className="btn ghost" type="button" onClick={() => setPage(Math.floor(todayWeek / PER_PAGE))}>Hoje</button>
-        )}
-      </div>
-      <div className="weeks" key={`${pg}-${animKey}`}>
-        {shown.map(({ w, days }, wi) => {
-          const real = days.filter(Boolean) as Day[];
+    <div className="weekv">
+      <div className="wchips" ref={chips} aria-label="Semanas">
+        {weeks.map((w, i) => {
+          const first = w.days.find(Boolean) as Day;
+          const gap = (w.days.filter(Boolean) as Day[]).some((d) => d.need.some((n, j) => n > 0 && d.cov[j] < n));
           return (
-            <article className="wk" key={w} style={{ ['--w' as string]: wi }}>
-              <header>
-                <h3>Semana {weeks.findIndex((x) => x.w === w) + 1}</h3>
-                <span className="mute">{fmtDM(real[0].date)} a {fmtDM(real[real.length - 1].date)}</span>
-              </header>
-              <div className="g" role="grid" aria-label={`Semana de ${fmtDM(real[0].date)}`}>
-                <span />
-                {days.map((d, k) => (
-                  <div key={k} className={'dh' + (k > 4 ? ' we' : '') + (d?.iso === todayIso ? ' now' : '')}>
-                    {DN[k]}
-                    <b>{d ? d.date.getDate() : ''}</b>
-                    {d?.hol && <span className="hol" title={d.hol.name}>{d.hol.name}</span>}
-                  </div>
-                ))}
-                {sc.plan.people.map((p, i) => (
-                  <Row key={p.id} name={p.name} color={p.color}>
-                    {days.map((d, k) => {
-                      if (!d) return <span key={k} className="c N" />;
-                      const c = d.cells[i];
-                      return (
-                        <button
-                          key={k}
-                          type="button"
-                          className={`c ${c.s}${d.hol && c.s === 'T' ? ' hd' : ''}${c.ov ? ' ov' : ''}`}
-                          style={{ ...cellStyle(c, sc.shifts), ['--i' as string]: i * 7 + k }}
-                          aria-label={`${p.name}, ${DL[d.wd]} ${fmtDM(d.date)}: ${cellName(c, sc.shifts)}${c.ov ? ' (ajuste manual)' : ''}`}
-                          onClick={(e) => onCell({ person: p, pi: i, day: d, rect: e.currentTarget.getBoundingClientRect() })}
-                        >
-                          {cellLabel(c, sc.shifts)}
-                        </button>
-                      );
-                    })}
-                  </Row>
-                ))}
-                <div className="nm mute">Na escala</div>
-                {days.map((d, k) => {
-                  if (!d) return <span key={k} />;
-                  if (!multi) {
-                    const s = sc.shifts[0];
-                    const low = s.min > 0 && d.cov[0] < s.min;
-                    return (
-                      <div key={k} className={'cov' + (low ? ' low' : '')}>
-                        <span className="num">{d.cov[0]}</span>
-                        <b><i style={{ width: `${Math.min(100, (d.cov[0] / Math.max(1, sc.plan.people.length)) * 100)}%` }} /></b>
-                      </div>
-                    );
-                  }
-                  return (
-                    <div key={k} className="covm">
-                      {sc.shifts.map((s, j) => (
-                        <span key={s.id} className={s.min > 0 && d.cov[j] < s.min ? 'low' : ''} title={`${s.name}: ${d.cov[j]} de ${s.min}`}>
-                          <i style={{ background: s.color }} />
-                          {d.cov[j]}
-                        </span>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            </article>
+            <button key={w.w} type="button" aria-pressed={i === k} onClick={() => setWeek(i)} className={gap ? 'has-gap' : ''}>
+              <b>Sem. {i + 1}</b>
+              <span>{fmtDM(first.date)}</span>
+            </button>
           );
         })}
+      </div>
+
+      <p className={'wstatus ' + (bad ? 'bad' : 'ok')}>
+        <Icon n={bad ? 'alert' : 'check'} size={18} />
+        <span>
+          {missing.length
+            ? `Falta gente: ${missing.map((d) => `${DN[d.wd].toLowerCase()} ${d.date.getDate()} (−${d.need.reduce((a, n, j) => a + Math.max(0, n - d.cov[j]), 0)})`).join(', ')}.`
+            : roleGaps.length
+              ? `Tudo coberto, mas falta função em ${roleGaps.map((d) => `${DN[d.wd].toLowerCase()} ${d.date.getDate()}`).join(', ')}.`
+              : sameOffs
+                ? `Tudo coberto, ${offs[0]} ${offs[0] === 1 ? 'folga' : 'folgas'} para cada um.`
+                : 'Tudo coberto.'}
+        </span>
+      </p>
+
+      <article className="wk" key={`${cur.w}-${animKey}`}>
+        <div className="g" role="grid" aria-label={`Semana de ${fmtDM(real[0].date)}`}>
+          <span />
+          {cur.days.map((d, j) => (
+            <button
+              key={j}
+              type="button"
+              className={'dh' + (j === 6 ? ' sun' : j === 5 ? ' sat' : '') + (d?.iso === todayIso ? ' now' : '') + (d?.hol ? ' hol' : '')}
+              disabled={!d}
+              onClick={() => d && onDay(d)}
+              aria-label={d ? `Ver ${DL[d.wd]} ${fmtDM(d.date)}` : undefined}
+            >
+              {j === 6 ? (
+                <svg className="sunic" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4.5" fill="#f5b400" />
+                  <g stroke="#f5b400" strokeWidth="2" strokeLinecap="round">{[0, 45, 90, 135, 180, 225, 270, 315].map((a) => <line key={a} x1="12" y1="2.5" x2="12" y2="5" transform={`rotate(${a} 12 12)`} />)}</g>
+                </svg>
+              ) : (
+                <span>{DN[j]}</span>
+              )}
+              <b>{d ? d.date.getDate() : ''}</b>
+              {d?.hol && <em title={d.hol.name}>{d.hol.name}</em>}
+            </button>
+          ))}
+          {sc.plan.people.map((p, i) => {
+            const sub = multi
+              ? sc.shifts[sc.baseShift[i]]?.name
+              : roles.length
+                ? p.roles.length
+                  ? roles.filter((r) => p.roles.includes(r.id)).map((r) => r.name).join(', ')
+                  : 'Faz de tudo'
+                : '';
+            return (
+              <Row key={p.id}>
+                <div className="pill" style={{ background: p.color, color: inkOn(p.color) }} title={p.name}>
+                  <Avatar id={p.id} color={p.color} size={30} />
+                  <span>
+                    <b>{p.name}</b>
+                    {sub && <small>{sub}</small>}
+                  </span>
+                </div>
+                {cur.days.map((d, j) => {
+                  if (!d) return <span key={j} className="c N" />;
+                  const c = d.cells[i];
+                  const role = c.role !== undefined ? roles[c.role]?.name : '';
+                  return (
+                    <button
+                      key={j}
+                      type="button"
+                      className={`c ${c.s}${multi ? ' m' : ''}${d.hol && c.s === 'T' ? ' hd' : ''}${c.ov ? ' ov' : ''}${j === 6 ? ' sun' : ''}`}
+                      style={{ ...cellStyle(c, sc.shifts), ['--i' as string]: i * 7 + j }}
+                      title={`${p.name} · ${DL[d.wd]} ${fmtDM(d.date)} · ${cellName(c, sc.shifts)}${role ? ' · ' + role : ''}`}
+                      aria-label={`${p.name}, ${DL[d.wd]} ${fmtDM(d.date)}: ${cellName(c, sc.shifts)}${role ? `, ${role}` : ''}${c.ov ? ' (ajuste manual)' : ''}`}
+                      onClick={(e) => onCell({ person: p, pi: i, day: d, rect: e.currentTarget.getBoundingClientRect() })}
+                    >
+                      <CellBody sc={sc} d={d} i={i} />
+                    </button>
+                  );
+                })}
+              </Row>
+            );
+          })}
+          <div className="nm-foot">na escala / mínimo</div>
+          {cur.days.map((d, j) => {
+            if (!d) return <span key={j} />;
+            const need = d.need.reduce((a, b) => a + b, 0);
+            const low = d.need.some((n, s) => n > 0 && d.cov[s] < n);
+            return (
+              <button key={j} type="button" className={'covx' + (low ? ' low' : '')} onClick={() => onDay(d)} aria-label={`${d.total} de ${need} em ${fmtDM(d.date)}`}>
+                <b>{d.total}</b>
+                {need ? <span>/{need}</span> : null}
+              </button>
+            );
+          })}
+        </div>
+      </article>
+
+      <p className="winfo">
+        {fmtDM(real[0].date)} a {fmtDM(real[real.length - 1].date)}
+        {limit > 0 && sc.plan.cfg.model !== '12x36' ? ` · até ${limit}h por semana` : ''} · toque no dia para ver quem faz o quê.
+      </p>
+      <div className="wactions">
+        <button type="button" className="btn dark big" onClick={() => onWhats(cur.w)}><Icon n="copy" /> Mandar no WhatsApp</button>
+        <button type="button" className="btn big" onClick={onPdf}><Icon n="down" /> PDF</button>
       </div>
     </div>
   );
 }
 
-function Row({ name, color, children }: { name: string; color: string; children: ReactNode }) {
-  return (
-    <>
-      <div className="nm" title={name}>
-        <i className="dot" style={{ background: color }} />
-        <span>{name}</span>
-      </div>
-      {children}
-    </>
-  );
+function Row({ children }: { children: ReactNode }) {
+  return <>{children}</>;
 }

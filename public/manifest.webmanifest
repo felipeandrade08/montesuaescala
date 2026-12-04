@@ -1,0 +1,15 @@
+{
+  "name": "Monte sua Escala",
+  "short_name": "Escala",
+  "description": "Escalas 5x2, 4x2, 12x36 e turnos 24h com funções, feriados e as regras da EC 141/2026.",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f2f5fa",
+  "theme_color": "#10223a",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

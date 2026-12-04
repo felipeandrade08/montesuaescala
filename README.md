@@ -1,6 +1,6 @@
 # Monte sua Escala
 
-Gerador de escalas de trabalho para o Brasil, direto no navegador. Monta escalas **5x2, 6x1, 4x2, 12x36** ou um ciclo do seu jeito, com **turnos 24 horas**, rodízio de folgas e de turnos, feriados, férias e alertas da CLT.
+Gerador de escalas de trabalho para o Brasil, direto no navegador. Monta escalas **5x2, 4x2, 12x36** (e 6x1, com aviso) ou um ciclo do seu jeito, com **turnos 24 horas**, **funções da equipe**, rodízio de folgas e de turnos, feriados, férias e as regras da **EC 141/2026** (42h e 2 folgas por semana a partir de 16/12/2026; 40h a partir de 16/12/2027).
 
 Os dados ficam só no navegador de quem usa. Não há servidor nem cadastro.
 
@@ -26,6 +26,16 @@ Os dados ficam só no navegador de quem usa. Não há servidor nem cadastro.
   - domingos seguidos sem folga (Lei 10.101/2000, art. 6º, para o comércio, ou regra geral de 7 semanas);
   - semanas acima de 44 horas (12x36 fica de fora, por ter regime próprio);
   - dias ou turnos abaixo do mínimo.
+
+**Funções, movimento e custos**
+- **Funções** (balcão, caixa, chapa, produção…) com mínimo por dia: o app divide as funções entre quem sabe fazer, gira as tarefas e avisa a função que fica sem ninguém. Quadro "quem cobre quem" para marcar o que cada pessoa faz.
+- **Dias de mais movimento**: mais gente nos dias escolhidos (ex.: sábado e domingo).
+- **Folha do dia**: toque no dia para ver quantos trabalham, o mínimo, quem faz o quê e quem está de folga.
+- **Custos**: valor da hora pela jornada, dias com falta de gente, custo de cobrir com diaristas, custo de contratar e feriados trabalhados.
+- **Montar em 2 minutos**: escolhe o negócio, cola os nomes e diz quantos precisa por dia.
+- **Mudar o dia da folga** com aviso de "cria buraco" e sugestão de quem trocar junto para fechar.
+- **EC 141/2026**: limite de horas pela data, alerta de semana com menos de 2 folgas, alerta de jornada diária acima de 8h e contagem regressiva no topo.
+- Visual novo com avatares, barra de navegação no celular e instalação na tela inicial (PWA).
 
 **Para o dia a dia da empresa**
 - **Sua empresa**: nome, logo, cor da marca e responsável pela escala, usados no topo, nas impressões e nas mensagens.

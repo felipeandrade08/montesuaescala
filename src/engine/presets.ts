@@ -1,8 +1,9 @@
 import { mondayOf, today, toISO } from './dates';
 import { SHIFT_PRESETS } from './shifts';
-import type { Config, Person, Plan, Shift } from './types';
+import type { Config, Person, Plan, Role, Shift } from './types';
 
-export const PERSON_COLORS = ['#1f7fb8', '#ff7a1a', '#22a06b', '#8b5cf6', '#e0457b', '#c99a06', '#0ea5a4', '#64748b', '#d9480f', '#2563eb', '#7c3aed', '#059669'];
+export const PERSON_COLORS = ['#e2574c', '#0f8f7e', '#7c5ce0', '#1f9d55', '#d9822b', '#2f6fe0', '#c2417a', '#0e7490', '#8a6d1f', '#4b5563', '#b45309', '#4338ca'];
+export const ROLE_COLORS = ['#2f6fe0', '#e2574c', '#d9822b', '#1f9d55', '#7c5ce0', '#c2417a'];
 
 const NAMES = ['Ana', 'Bruno', 'Carla', 'Diego', 'Elisa', 'Fábio', 'Gabriela', 'Heitor', 'Isabela', 'João', 'Karina', 'Lucas', 'Mariana', 'Nicolas', 'Olívia', 'Paulo', 'Rafaela', 'Samuel', 'Tatiane', 'Vinícius'];
 
@@ -11,15 +12,17 @@ export const uid = () => Math.random().toString(36).slice(2, 9);
 export function makePeople(n: number, from = 0): Person[] {
   return Array.from({ length: n }, (_, k) => {
     const j = from + k;
-    return { id: uid(), name: NAMES[j % NAMES.length] + (j >= NAMES.length ? ` ${Math.floor(j / NAMES.length) + 1}` : ''), color: PERSON_COLORS[j % PERSON_COLORS.length], shift: 'auto', phase: -1, absences: [] };
+    return { id: uid(), name: NAMES[j % NAMES.length] + (j >= NAMES.length ? ` ${Math.floor(j / NAMES.length) + 1}` : ''), color: PERSON_COLORS[j % PERSON_COLORS.length], shift: 'auto', phase: -1, absences: [], roles: [] };
   });
 }
+
+export const DEFAULT_POINTS = { weekday: 1, saturday: 2, sunday: 3, holiday: 4, night: 1 };
 
 export function baseConfig(): Config {
   return {
     model: '5x2',
     customWork: 5,
-    customOff: 1,
+    customOff: 2,
     rotate: true,
     start: toISO(mondayOf(today())),
     weeks: 12,
@@ -33,18 +36,42 @@ export function baseConfig(): Config {
     maxConsecutive: 6,
     minRestHours: 11,
     sundayEveryWeeks: 7,
-    weeklyHoursLimit: 44,
+    weeklyHoursLimit: -1,
+    minOffPerWeek: 2,
+    maxDailyHours: 8,
+    roles: [],
+    peakDays: [],
+    peakExtra: 1,
+    costs: { salary: 2100, freela: 130, charges: 70 },
     overrides: {},
-    brand: { name: '', logo: '', color: '#4fb3e8', manager: '' },
+    brand: { name: '', logo: '', color: '#10223a', manager: '' },
     points: { ...DEFAULT_POINTS },
     checklist: {},
   };
 }
 
-export const DEFAULT_POINTS = { weekday: 1, saturday: 2, sunday: 3, holiday: 4, night: 1 };
-
 export function withMin(key: keyof typeof SHIFT_PRESETS, min: number): Shift[] {
   return SHIFT_PRESETS[key].shifts.map((s) => ({ ...s, min }));
+}
+
+const tpl = (shifts: Omit<Shift, 'min' | 'id' | 'color'>[], mins: number[]): Shift[] =>
+  shifts.map((x, i) => ({ ...x, id: 's' + i, color: ['#f2b631', '#4fb3e8', '#3b4bc8'][i % 3], min: mins[i] ?? 1 }));
+
+const roles = (list: [string, number][]): Role[] => list.map(([name, min], i) => ({ id: 'r' + i, name, min, color: ROLE_COLORS[i % ROLE_COLORS.length] }));
+
+/**
+ * Pessoas com as funções que sabem fazer: cada função tem gente suficiente para cobrir o mínimo
+ * mesmo com folgas, e algumas pessoas fazem duas coisas.
+ */
+function staff(n: number, rs: Role[]): Person[] {
+  const ps = makePeople(n);
+  if (!rs.length) return ps;
+  return ps.map((p, j) => {
+    const a = rs[j % rs.length].id;
+    const b = rs[(j + 1) % rs.length].id;
+    const c = rs[(j + 2) % rs.length].id;
+    return { ...p, roles: rs.length === 1 ? [a] : j % 3 === 0 && rs.length > 2 ? [a, b, c] : [a, b] };
+  });
 }
 
 export interface Preset {
@@ -54,44 +81,65 @@ export interface Preset {
   build: () => Plan;
 }
 
-const tpl = (shifts: Omit<Shift, 'min' | 'id' | 'color'>[], mins: number[]): Shift[] =>
-  shifts.map((x, i) => ({ ...x, id: 's' + i, color: ['#f2b631', '#4fb3e8', '#3b4bc8'][i % 3], min: mins[i] ?? 1 }));
-
 export const PRESETS: Preset[] = [
-  {
-    id: 'comercio',
-    label: 'Loja',
-    desc: '5x2 rotativa, expediente único, domingo livre a cada 3 semanas.',
-    build: () => ({ cfg: { ...baseConfig(), single: { start: '09:00', end: '18:00', min: 4 }, sundayEveryWeeks: 3 }, people: makePeople(7) }),
-  },
   {
     id: 'padaria',
     label: 'Padaria',
-    desc: '6x1 rotativa em 2 turnos, abrindo às 6h.',
-    build: () => ({ cfg: { ...baseConfig(), model: '6x1', useShifts: true, shifts: tpl([{ name: 'Manhã', start: '05:40', end: '14:00' }, { name: 'Tarde', start: '13:40', end: '22:00' }], [3, 2]), sundayEveryWeeks: 3 }, people: makePeople(7) }),
+    desc: '5x2, das 7h às 16h, com balcão, caixa, chapa e produção. Mais gente no fim de semana.',
+    build: () => {
+      const rs = roles([['Balcão', 1], ['Caixa', 1], ['Chapa e lanches', 1], ['Produção', 1]]);
+      return { cfg: { ...baseConfig(), single: { start: '07:00', end: '16:00', min: 4 }, roles: rs, peakDays: [5, 6], peakExtra: 1, sundayEveryWeeks: 3 }, people: staff(8, rs) };
+    },
   },
   {
     id: 'mercado',
     label: 'Mercadinho',
-    desc: '6x1 rotativa em 2 turnos, domingo a cada 3 semanas.',
-    build: () => ({ cfg: { ...baseConfig(), model: '6x1', useShifts: true, shifts: withMin('dois', 3), sundayEveryWeeks: 3 }, people: makePeople(8) }),
+    desc: '5x2 em 2 turnos, caixa e reposição, domingo a cada 3 semanas.',
+    build: () => {
+      const rs = roles([['Caixa', 1], ['Reposição', 1]]);
+      return { cfg: { ...baseConfig(), useShifts: true, shifts: tpl([{ name: 'Manhã', start: '07:00', end: '15:00' }, { name: 'Tarde', start: '14:00', end: '22:00' }], [2, 2]), roles: rs, peakDays: [5], peakExtra: 1, sundayEveryWeeks: 3 }, people: staff(8, rs) };
+    },
+  },
+  {
+    id: 'restaurante',
+    label: 'Restaurante',
+    desc: '5x2 em 2 turnos, salão, cozinha e caixa, reforço no fim de semana.',
+    build: () => {
+      const rs = roles([['Salão', 1], ['Cozinha', 1], ['Caixa', 0]]);
+      return { cfg: { ...baseConfig(), useShifts: true, shifts: tpl([{ name: 'Almoço', start: '10:00', end: '18:00' }, { name: 'Jantar', start: '15:00', end: '23:00' }], [3, 2]), roles: rs, peakDays: [4, 5, 6], peakExtra: 1, sundayEveryWeeks: 3 }, people: staff(12, rs) };
+    },
+  },
+  {
+    id: 'loja',
+    label: 'Loja',
+    desc: '5x2 rotativa, vendas e caixa, domingo livre a cada 3 semanas.',
+    build: () => {
+      const rs = roles([['Vendas', 2], ['Caixa', 1]]);
+      return { cfg: { ...baseConfig(), single: { start: '09:00', end: '18:00', min: 4 }, roles: rs, sundayEveryWeeks: 3 }, people: staff(7, rs) };
+    },
   },
   {
     id: 'salao',
     label: 'Salão de beleza',
-    desc: '5x2 rotativa, das 9h às 19h, 3 profissionais por dia.',
-    build: () => ({ cfg: { ...baseConfig(), single: { start: '09:00', end: '19:00', min: 3 }, sundayEveryWeeks: 3 }, people: makePeople(5) }),
+    desc: '5x2, das 9h às 18h, cabelo, unhas e recepção.',
+    build: () => {
+      const rs = roles([['Cabelo', 1], ['Unhas', 1], ['Recepção', 1]]);
+      return { cfg: { ...baseConfig(), single: { start: '09:00', end: '18:00', min: 3 }, roles: rs, peakDays: [4, 5], peakExtra: 1, sundayEveryWeeks: 3 }, people: staff(6, rs) };
+    },
   },
   {
     id: 'lanchonete',
     label: 'Lanchonete',
-    desc: '6x1 em turnos de tarde e noite, até a meia-noite.',
-    build: () => ({ cfg: { ...baseConfig(), model: '6x1', useShifts: true, shifts: tpl([{ name: 'Tarde', start: '11:00', end: '19:20' }, { name: 'Noite', start: '15:40', end: '00:00' }], [2, 3]), sundayEveryWeeks: 7 }, people: makePeople(7) }),
+    desc: '5x2 em turnos de tarde e noite, chapa e atendimento.',
+    build: () => {
+      const rs = roles([['Chapa', 1], ['Atendimento', 1]]);
+      return { cfg: { ...baseConfig(), useShifts: true, shifts: tpl([{ name: 'Tarde', start: '11:00', end: '19:00' }, { name: 'Noite', start: '16:00', end: '00:00' }], [2, 3]), roles: rs, peakDays: [4, 5], peakExtra: 1, sundayEveryWeeks: 3 }, people: staff(10, rs) };
+    },
   },
   {
     id: 'industria',
     label: 'Fábrica 24 horas',
-    desc: '4x2 em 3 turnos (manhã, tarde e noite), 5 pessoas por turno.',
+    desc: '4x2 em 3 turnos (manhã, tarde e noite), 3 pessoas por turno.',
     build: () => ({ cfg: { ...baseConfig(), model: '4x2', useShifts: true, shifts: withMin('tres', 3), shiftRotation: 'fixed' }, people: makePeople(15) }),
   },
   {
@@ -106,16 +154,10 @@ export const PRESETS: Preset[] = [
     desc: '12x36 dia e noite, 1 farmacêutico por plantão.',
     build: () => ({ cfg: { ...baseConfig(), model: '12x36', useShifts: true, shifts: withMin('diaNoite', 1), shiftRotation: 'fixed' }, people: makePeople(4) }),
   },
-  {
-    id: 'atendimento',
-    label: 'Restaurante',
-    desc: '6x1 em 2 turnos, folga rotativa, 3 pessoas por turno.',
-    build: () => ({ cfg: { ...baseConfig(), model: '6x1', useShifts: true, shifts: withMin('dois', 3), shiftRotation: 'fixed', sundayEveryWeeks: 7 }, people: makePeople(8) }),
-  },
 ];
 
 export function samplePlan(): Plan {
-  return PRESETS.find((p) => p.id === 'industria')!.build();
+  return PRESETS[0].build();
 }
 
 /** Completa um plano vindo do armazenamento, de um link ou de um arquivo com os campos que faltarem. */
@@ -132,7 +174,12 @@ export function normalizePlan(input: unknown): Plan | null {
     brand: { ...base.brand, ...(p.cfg.brand ?? {}) },
     points: { ...base.points, ...(p.cfg.points ?? {}) },
     checklist: { ...(p.cfg.checklist ?? {}) },
+    costs: { ...base.costs, ...(p.cfg.costs ?? {}) },
+    roles: Array.isArray(p.cfg.roles) ? p.cfg.roles : [],
+    peakDays: Array.isArray(p.cfg.peakDays) ? p.cfg.peakDays : [],
   };
+  // planos de antes da EC 141/2026 guardavam 44h fixas: passam a seguir a lei pela data
+  if (p.cfg.weeklyHoursLimit === 44 && (p.cfg as Partial<Config>).minOffPerWeek === undefined) cfg.weeklyHoursLimit = -1;
   cfg.weeks = Math.min(52, Math.max(1, Number(cfg.weeks) || 12));
   const people: Person[] = p.people.map((x, j) => ({
     id: String(x.id ?? uid()),
@@ -141,6 +188,7 @@ export function normalizePlan(input: unknown): Plan | null {
     shift: String(x.shift ?? 'auto'),
     phase: Number.isFinite(x.phase) ? Number(x.phase) : -1,
     absences: Array.isArray(x.absences) ? x.absences : [],
+    roles: Array.isArray(x.roles) ? x.roles.map(String) : [],
   }));
   return { cfg, people };
 }

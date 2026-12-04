@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { addDays, fmtDM, fmtDMY, fmtHours, hm, parseISO, toISO } from '../engine/dates';
 import { MODELS, patternPreview, phaseCount, phaseLabel } from '../engine/models';
-import { PERSON_COLORS, PRESETS, uid, withMin } from '../engine/presets';
+import { DN } from '../engine/dates';
+import { PERSON_COLORS, PRESETS, ROLE_COLORS, uid, withMin } from '../engine/presets';
 import { crossesMidnight, SHIFT_COLORS, SHIFT_PRESETS, shiftSpan, shiftWork } from '../engine/shifts';
 import type { AbsenceKind, Config, ModelId, Person, Plan, Schedule, Shift, ShiftRotation } from '../engine/types';
 import type { Update } from '../store';
@@ -77,6 +78,7 @@ export function Sidebar({ plan, sc, update, toast }: Props) {
       </details>
 
       <ShiftsBox plan={plan} update={update} setCfg={setCfg} />
+      <RolesBox plan={plan} update={update} setCfg={setCfg} />
 
       <details className="box" open>
         <summary><h2>Período e regras</h2></summary>
@@ -101,7 +103,20 @@ export function Sidebar({ plan, sc, update, toast }: Props) {
           <NumberField id="maxc" label="Máx. dias seguidos" value={cfg.maxConsecutive} min={0} max={14} onChange={(v) => setCfg({ maxConsecutive: v }, 'maxc')} />
           <NumberField id="rest" label="Descanso entre jornadas" value={cfg.minRestHours} min={0} max={24} suffix="h" onChange={(v) => setCfg({ minRestHours: v }, 'rest')} />
         </div>
-        <NumberField id="wh" label="Limite de horas por semana" value={cfg.weeklyHoursLimit} min={0} max={80} suffix="h" onChange={(v) => setCfg({ weeklyHoursLimit: v }, 'wh')} hint="Use 0 para desligar uma regra. 12x36 não entra no limite semanal." />
+        <div className="f">
+          <span className="lab">Limite de horas por semana</span>
+          <Seg label="Limite de horas" value={cfg.weeklyHoursLimit < 0 ? 'lei' : 'custom'} options={[{ v: 'lei', label: 'Pela lei (EC 141)' }, { v: 'custom', label: 'Personalizado' }]} onChange={(v) => setCfg({ weeklyHoursLimit: v === 'lei' ? -1 : 42 })} />
+          {cfg.weeklyHoursLimit >= 0 ? (
+            <NumberField id="wh" label="Horas por semana" value={cfg.weeklyHoursLimit} min={0} max={80} suffix="h" onChange={(v) => setCfg({ weeklyHoursLimit: v }, 'wh')} />
+          ) : (
+            <small>44h até 15/12/2026, 42h a partir de 16/12/2026 e 40h a partir de 16/12/2027.</small>
+          )}
+        </div>
+        <div className="two">
+          <NumberField id="mow" label="Folgas por semana" value={cfg.minOffPerWeek} min={0} max={3} onChange={(v) => setCfg({ minOffPerWeek: v }, 'mow')} />
+          <NumberField id="mdh" label="Horas por dia" value={cfg.maxDailyHours} min={0} max={12} suffix="h" onChange={(v) => setCfg({ maxDailyHours: v }, 'mdh')} />
+        </div>
+        <small className="desc">Use 0 para desligar uma regra. A 12x36 tem regime próprio e não entra nos limites de semana e de dia.</small>
       </details>
 
       <TeamBox plan={plan} sc={sc} update={update} toast={toast} />
@@ -220,7 +235,7 @@ function TeamBox({ plan, sc, update, toast }: Props) {
   const addPeople = (names: string[]) => {
     const clean = names.map((n) => n.trim()).filter(Boolean).slice(0, 200);
     if (!clean.length) return;
-    update((p) => ({ ...p, people: [...p.people, ...clean.map((n, k) => ({ id: uid(), name: n.slice(0, 40), color: PERSON_COLORS[(p.people.length + k) % PERSON_COLORS.length], shift: 'auto', phase: -1, absences: [] }))] }));
+    update((p) => ({ ...p, people: [...p.people, ...clean.map((n, k) => ({ id: uid(), name: n.slice(0, 40), color: PERSON_COLORS[(p.people.length + k) % PERSON_COLORS.length], shift: 'auto', phase: -1, absences: [], roles: [] }))] }));
     toast(clean.length === 1 ? `${clean[0]} entrou na equipe.` : `${clean.length} pessoas entraram na equipe.`);
   };
   return (
@@ -249,6 +264,28 @@ function TeamBox({ plan, sc, update, toast }: Props) {
                 {Array.from({ length: P }, (_, k) => <option key={k} value={k}>{phaseLabel(cfg, k)}</option>)}
               </select>
             </div>
+            {cfg.roles.length > 0 && (
+              <div className="rchips" aria-label={`Funções de ${p.name}`}>
+                {cfg.roles.map((r) => {
+                  const on = !p.roles.length || p.roles.includes(r.id);
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      aria-pressed={on}
+                      style={on ? { background: r.color, borderColor: r.color, color: '#fff' } : undefined}
+                      onClick={() => {
+                        const base = p.roles.length ? p.roles : cfg.roles.map((x) => x.id);
+                        const next = on ? base.filter((id) => id !== r.id) : [...base, r.id];
+                        setPerson(p.id, { roles: next.length === cfg.roles.length ? [] : next });
+                      }}
+                    >
+                      {r.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {open === p.id && <Absences person={p} onChange={(abs) => setPerson(p.id, { absences: abs })} start={cfg.start} />}
           </li>
         ))}
@@ -407,6 +444,49 @@ function BrandBox({ plan, setCfg, toast }: { plan: Plan; setCfg: (p: Partial<Con
         <input id="bman" type="text" value={b.manager} maxLength={48} placeholder="Ex.: Carla, gerente" onChange={(e) => set({ manager: e.target.value }, 'bman')} />
       </div>
       <p className="desc">Aparecem no topo, na impressão, no aviso do mural e nas mensagens.</p>
+    </details>
+  );
+}
+
+/* ---------- Funções e movimento ---------- */
+
+function RolesBox({ plan, update, setCfg }: { plan: Plan; update: Update; setCfg: (p: Partial<Config>, c?: string) => void }) {
+  const { cfg } = plan;
+  const [name, setName] = useState('');
+  const setRole = (id: string, patch: Partial<Config['roles'][number]>, c?: string) => setCfg({ roles: cfg.roles.map((r) => (r.id === id ? { ...r, ...patch } : r)) }, c);
+  const addRole = () => {
+    const n = name.trim();
+    if (!n) return;
+    setCfg({ roles: [...cfg.roles, { id: uid(), name: n.slice(0, 24), min: 1, color: ROLE_COLORS[cfg.roles.length % ROLE_COLORS.length] }] });
+    setName('');
+  };
+  return (
+    <details className="box" open>
+      <summary><h2>Funções e movimento</h2></summary>
+      <p className="desc" style={{ marginTop: 0 }}>O que precisa ter gente todo dia. O app distribui as funções entre quem sabe fazer e avisa quando uma fica sem ninguém.</p>
+      <ul className="roles">
+        {cfg.roles.map((r) => (
+          <li key={r.id}>
+            <input type="color" value={r.color} aria-label={`Cor de ${r.name}`} onChange={(e) => setRole(r.id, { color: e.target.value }, 'rc' + r.id)} />
+            <input type="text" value={r.name} maxLength={24} aria-label="Nome da função" onChange={(e) => setRole(r.id, { name: e.target.value }, 'rn' + r.id)} />
+            <label className="mini"><span>Mín.</span><input type="number" min={0} max={50} value={r.min} aria-label={`Mínimo em ${r.name}`} onChange={(e) => setRole(r.id, { min: Math.max(0, Number(e.target.value) || 0) }, 'rm' + r.id)} /></label>
+            <button type="button" className="x" aria-label={`Remover ${r.name}`} onClick={() => update((p) => ({ ...p, cfg: { ...p.cfg, roles: p.cfg.roles.filter((x) => x.id !== r.id) }, people: p.people.map((x) => ({ ...x, roles: x.roles.filter((id) => id !== r.id) })) }))}><Icon n="trash" size={16} /></button>
+          </li>
+        ))}
+      </ul>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); addRole(); }}>
+        <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Caixa, Balcão, Chapa" maxLength={24} aria-label="Nova função" />
+        <button type="submit" className="btn dark"><Icon n="plus" size={16} /> Função</button>
+      </form>
+      <div className="f" style={{ marginTop: 16 }}>
+        <span className="lab">Dias de mais movimento</span>
+        <div className="daychips">
+          {DN.map((n, wd) => (
+            <button key={n} type="button" aria-pressed={cfg.peakDays.includes(wd)} onClick={() => setCfg({ peakDays: cfg.peakDays.includes(wd) ? cfg.peakDays.filter((x) => x !== wd) : [...cfg.peakDays, wd].sort() })}>{n}</button>
+          ))}
+        </div>
+      </div>
+      {cfg.peakDays.length > 0 && <NumberField id="pex" label={`Pessoas a mais nesses dias${cfg.useShifts && cfg.shifts.length > 1 ? ' (por turno)' : ''}`} value={cfg.peakExtra} min={0} max={20} onChange={(v) => setCfg({ peakExtra: v }, 'pex')} />}
     </details>
   );
 }

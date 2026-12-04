@@ -65,7 +65,7 @@ describe('modelos por tipo de negócio', () => {
   });
   it('planos antigos ganham marca, pontos e checklist padrão', () => {
     const n = normalizePlan({ cfg: { model: '5x2' }, people: [] })!;
-    expect(n.cfg.brand.color).toBe('#4fb3e8');
+    expect(n.cfg.brand.color).toBe('#10223a');
     expect(n.cfg.points.sunday).toBe(3);
     expect(n.cfg.checklist).toEqual({});
   });

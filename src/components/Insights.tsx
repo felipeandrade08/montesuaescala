@@ -8,13 +8,17 @@ import { generate } from '../engine/generate';
 import { pointsBoard } from '../engine/points';
 import { applySwap, suggestBalance } from '../engine/swap';
 import type { Update } from '../store';
+import { Avatar } from './Avatar';
 import { Icon } from './ui';
 
 const TYPE_LABEL: Record<IssueType, { title: string; why: string }> = {
   consecutive: { title: 'Muitos dias seguidos', why: 'O descanso semanal precisa vir até o 7º dia (CLT art. 67 e OJ 410 do TST).' },
   rest: { title: 'Pouco descanso entre jornadas', why: 'São 11 horas no mínimo entre o fim de uma jornada e o início da outra (CLT art. 66).' },
   sunday: { title: 'Domingos seguidos sem folga', why: 'A folga precisa cair no domingo de tempos em tempos, conforme a regra escolhida.' },
-  hours: { title: 'Semana acima do limite de horas', why: 'A Constituição limita a jornada a 44 horas semanais (art. 7º, XIII).' },
+  hours: { title: 'Semana acima do limite de horas', why: 'Pela EC 141/2026, o limite é de 42 horas por semana a partir de 16/12/2026 e de 40 horas a partir de 16/12/2027 (antes, 44 horas).' },
+  weekoff: { title: 'Semana com menos de 2 folgas', why: 'A EC 141/2026 garante dois dias de repouso por semana, um deles de preferência no domingo, a partir de 16/12/2026.' },
+  daily: { title: 'Jornada diária acima de 8 horas', why: 'O limite diário segue em 8 horas. Na transição para 42h, só um acordo ou convenção coletiva pode ampliar a jornada do dia.' },
+  role: { title: 'Função sem gente suficiente', why: 'Ninguém (ou menos gente que o mínimo) que saiba fazer essa função está trabalhando no dia.' },
   coverage: { title: 'Dias abaixo do mínimo', why: 'Menos gente do que o mínimo que você definiu para o dia ou turno.' },
 };
 
@@ -101,7 +105,7 @@ export function Fairness({ sc }: { sc: Schedule }) {
 
 export function Staffing({ sc, update }: { sc: Schedule; update: Update }) {
   const [reserve, setReserve] = useState(false);
-  const st = staffing(sc.plan, sc.baseShift, reserve);
+  const st = staffing(sc.plan, sc.baseShift, reserve, sc);
   const missing = Math.max(0, st.needed - st.have);
   return (
     <div className="staff">
@@ -207,7 +211,7 @@ export function PointsBoard({ sc, update, toast }: { sc: Schedule; update: Updat
       <div className="pts-rows">
         {order.map(({ p, v }) => (
           <div key={p.id} className="pts-row">
-            <span className="nm"><i className="dot" style={{ background: p.color }} />{p.name}</span>
+            <span className="nm"><Avatar id={p.id} color={p.color} size={26} />{p.name}</span>
             <div className="pts-bar">
               <i style={{ width: `${(v.total / max) * 100}%` }} />
               <em style={{ left: `${(avg / max) * 100}%` }} />
@@ -240,6 +244,54 @@ export function PointsBoard({ sc, update, toast }: { sc: Schedule; update: Updat
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Quem cobre quem: marca as funções que cada pessoa sabe fazer. */
+export function CoverMatrix({ sc, update }: { sc: Schedule; update: Update }) {
+  const roles = sc.plan.cfg.roles;
+  if (!roles.length) return <p className="mute">Cadastre as funções em Equipe (ex.: Balcão, Caixa, Chapa) para montar o quadro.</p>;
+  const toggle = (pid: string, rid: string) =>
+    update((p) => ({
+      ...p,
+      people: p.people.map((x) => {
+        if (x.id !== pid) return x;
+        const base = x.roles.length ? x.roles : roles.map((r) => r.id);
+        const has = base.includes(rid);
+        const next = has ? base.filter((id) => id !== rid) : [...base, rid];
+        return { ...x, roles: next.length === roles.length ? [] : next };
+      }),
+    }));
+  const holders = roles.map((r) => sc.plan.people.filter((x) => !x.roles.length || x.roles.includes(r.id)).length);
+  return (
+    <div className="scroll">
+      <table className="tbl matrix">
+        <thead>
+          <tr>
+            <th>Nome</th>
+            {roles.map((r, j) => <th key={r.id} className={holders[j] <= r.min ? 'thin' : ''}>{r.name}<small>{holders[j]} {holders[j] === 1 ? 'pessoa' : 'pessoas'}</small></th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {sc.plan.people.map((p) => (
+            <tr key={p.id}>
+              <td><span className="nm"><Avatar id={p.id} color={p.color} size={24} />{p.name}</span></td>
+              {roles.map((r) => {
+                const on = !p.roles.length || p.roles.includes(r.id);
+                return (
+                  <td key={r.id} className="mc">
+                    <button type="button" aria-pressed={on} aria-label={`${p.name} ${on ? 'faz' : 'não faz'} ${r.name}`} onClick={() => toggle(p.id, r.id)}>
+                      {on && <Icon n="check" size={16} />}
+                    </button>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mute small">Toque para marcar ou desmarcar. Função com pouca gente fica em destaque: se essa pessoa folgar, ninguém cobre.</p>
     </div>
   );
 }

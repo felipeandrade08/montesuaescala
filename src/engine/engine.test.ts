@@ -39,6 +39,15 @@ describe('5x2', () => {
     const issues = validate(generate(p));
     expect(issues.filter((x) => x.type === 'sunday' || x.type === 'consecutive')).toHaveLength(0);
   });
+  it('com domingo a cada 3 semanas, as folgas se espalham pela semana', () => {
+    const sc = generate(plan({ model: '5x2', rotate: true, sundayEveryWeeks: 3, weeks: 9 }, 10));
+    sc.plan.people.forEach((_, i) => {
+      for (let w = 0; w < 9; w++) expect(sc.days.filter((d) => d.w === w && d.cells[i].s !== 'T')).toHaveLength(2);
+    });
+    // nenhum dia da semana fica com todo mundo de folga e o sábado não esvazia
+    const offByWd = [0, 1, 2, 3, 4, 5, 6].map((wd) => sc.days.filter((d) => d.wd === wd).reduce((a, d) => a + d.cells.filter((c) => c.s !== 'T').length, 0) / 9);
+    expect(Math.max(...offByWd)).toBeLessThan(5);
+  });
   it('a primeira pessoa automática folga no fim de semana', () => {
     const row = rowOf(plan({ model: '5x2', rotate: false, weeks: 1 }), 0);
     expect(row).toBe('TTTTTFF');
