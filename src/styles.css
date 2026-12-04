@@ -400,3 +400,21 @@ input[type='color']::-moz-color-swatch { border: 2px solid var(--bg); border-rad
   .tl-wrap { overflow: visible; }
   body { background: #fff; color: #000; }
 }
+
+/* ---------- créditos ---------- */
+.credit-link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--work); text-decoration: underline; cursor: pointer; }
+.credits-scrim { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, #0b1726 55%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fadein 0.25s ease both; }
+.credits { width: min(440px, 100%); background: var(--bg); border-radius: 24px; padding: 28px 24px 24px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35); text-align: center; animation: creditsIn 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.credits-art { display: grid; grid-template-columns: repeat(7, 22px); gap: 5px; justify-content: center; margin: 0 auto 18px; }
+.credits-art i { width: 22px; height: 22px; border-radius: 6px; animation: pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
+.credits-art i.w { background: var(--sky); }
+.credits-art i.o { background: var(--org); }
+.credits-kicker { margin: 0 0 6px; font-weight: 600; color: var(--mute); font-size: 15px; }
+.credits h2 { font-size: clamp(28px, 7vw, 36px); text-wrap: balance; }
+.credits h2 span { display: block; color: var(--work); }
+.credits-text { margin: 12px auto 20px; color: var(--mute); font-size: 15px; max-width: 34ch; }
+.credits-actions { display: grid; gap: 8px; }
+.credits-actions .btn { width: 100%; text-decoration: none; color: var(--ink); }
+.credits-actions .btn.org { color: #fff; }
+@keyframes creditsIn { from { opacity: 0; transform: translateY(24px) scale(0.94); } }
+@media print { .credits-scrim { display: none !important; } }

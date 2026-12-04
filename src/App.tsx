@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CellMenu, type MenuTarget } from './components/cells';
+import { AUTHOR, Credits, useCreditsOnOpen } from './components/Credits';
 import { DayView } from './components/DayView';
 import { Alerts, Fairness, Staffing, WeekdayCoverage } from './components/Insights';
 import { PersonView } from './components/PersonView';
@@ -37,6 +38,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const credits = useCreditsOnOpen();
 
   const sc = useMemo(() => generate(plan), [plan]);
   const issues = useMemo(() => validate(sc), [sc]);
@@ -271,14 +273,16 @@ export default function App() {
       <footer className="foot">
         <div className="wrap">
           <p>
-            Monte sua Escala · código aberto no{' '}
-            <a href="https://github.com/felipeandrade08/montesuaescala" target="_blank" rel="noreferrer">GitHub</a>. Seus dados ficam só neste navegador.
+            Monte sua Escala, criado por{' '}
+            <button type="button" className="credit-link" onClick={credits.show}>{AUTHOR.name}</button> · código aberto no{' '}
+            <a href={AUTHOR.repo} target="_blank" rel="noreferrer">GitHub</a>. Seus dados ficam só neste navegador.
           </p>
         </div>
       </footer>
 
       {menu && <CellMenu target={menu} sc={sc} update={update} onClose={() => setMenu(null)} />}
       {toastNode}
+      <Credits open={credits.open} onClose={credits.close} />
     </>
   );
 }
