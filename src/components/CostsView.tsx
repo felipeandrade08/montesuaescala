@@ -41,12 +41,12 @@ export function CostsView({ sc, update }: { sc: Schedule; update: Update }) {
         <div className={'cost-card' + (cheaper === 'freela' ? ' best' : '')}>
           <span>Cobrir as faltas com diaristas</span>
           <b className="num">{brl(r.freelaTotal)}</b>
-          <small>{r.gapDays} {r.gapDays === 1 ? 'diária' : 'diárias'} em {Math.round(r.months * 10) / 10} meses</small>
+          <small>{r.gapDays} {r.gapDays === 1 ? 'diária' : 'diárias'} em {(Math.round(r.months * 10) / 10).toLocaleString('pt-BR')} meses</small>
         </div>
         <div className={'cost-card' + (cheaper === 'hire' ? ' best' : '')}>
           <span>{r.hireCount ? `Contratar ${r.hireCount} ${r.hireCount === 1 ? 'pessoa' : 'pessoas'}` : 'Contratação'}</span>
           <b className="num">{r.hireCount ? `${brl(r.hireMonthly * r.hireCount)}/mês` : 'Não precisa'}</b>
-          <small>{r.hireCount ? `${brl(r.hireTotal)} no período, com encargos` : 'A equipe atual cobre o mínimo.'}</small>
+          <small>{r.hireCount ? `${brl(r.hireTotal)} no período, com encargos` : r.gapDays ? 'Em número, a equipe dá conta. As faltas vêm da distribuição das folgas: experimente o Otimizar.' : 'A equipe atual cobre o mínimo.'}</small>
         </div>
         <div className="cost-card">
           <span>Feriados trabalhados</span>
