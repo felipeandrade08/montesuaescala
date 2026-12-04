@@ -36,7 +36,7 @@ export const SHIFT_PRESETS: Record<string, { label: string; shifts: Omit<Shift, 
   tres: {
     label: '3 turnos (24h)',
     shifts: [
-      { id: 'm', name: 'Manhã', start: '06:00', end: '14:00', color: '#f2b631' },
+      { id: 'm', name: 'Manhã', start: '06:00', end: '14:00', color: '#f28c38' },
       { id: 't', name: 'Tarde', start: '14:00', end: '22:00', color: '#4fb3e8' },
       { id: 'n', name: 'Noite', start: '22:00', end: '06:00', color: '#3b4bc8' },
     ],
@@ -44,20 +44,20 @@ export const SHIFT_PRESETS: Record<string, { label: string; shifts: Omit<Shift, 
   dois: {
     label: '2 turnos',
     shifts: [
-      { id: 'm', name: 'Manhã', start: '07:00', end: '15:20', color: '#f2b631' },
+      { id: 'm', name: 'Manhã', start: '07:00', end: '15:20', color: '#f28c38' },
       { id: 't', name: 'Tarde', start: '14:40', end: '23:00', color: '#4fb3e8' },
     ],
   },
   diaNoite: {
     label: 'Dia e noite (12h)',
     shifts: [
-      { id: 'd', name: 'Dia', start: '07:00', end: '19:00', color: '#f2b631' },
+      { id: 'd', name: 'Dia', start: '07:00', end: '19:00', color: '#f28c38' },
       { id: 'n', name: 'Noite', start: '19:00', end: '07:00', color: '#3b4bc8' },
     ],
   },
 };
 
-export const SHIFT_COLORS = ['#f2b631', '#4fb3e8', '#3b4bc8', '#22a06b', '#e0457b', '#8b5cf6'];
+export const SHIFT_COLORS = ['#f28c38', '#4fb3e8', '#3b4bc8', '#22a06b', '#e0457b', '#8b5cf6'];
 
 /** Letra curta para mostrar o turno numa célula. */
 export function shiftLetter(s: Shift, all: Shift[]): string {

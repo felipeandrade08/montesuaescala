@@ -761,3 +761,17 @@ input[type='date'], input[type='time'], input[type='number'], input[type='text']
 .nm { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; white-space: nowrap; min-width: 0; }
 .nm .avatar { flex: none; }
 @media (max-width: 1440px) { .panes { grid-template-columns: 1fr; } }
+
+/* semana separada por turno */
+.vmode { margin: 0; max-width: 420px; }
+.shift-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding: 9px 12px; border-radius: 14px; background: color-mix(in srgb, var(--sc) 18%, var(--surface)); border-left: 6px solid var(--sc); }
+.shift-head:first-of-type { margin-top: 2px; }
+.shift-head b { font: 900 17px Nunito, sans-serif; }
+.shift-head span { font-weight: 700; color: var(--mute); font-size: 14px; }
+.shift-head .sh-n { margin-left: auto; font-size: 13px; }
+.shift-head .dot { width: 12px; height: 12px; }
+.c.T.own { background: color-mix(in srgb, var(--sc) 22%, var(--surface)); color: color-mix(in srgb, var(--sc) 55%, var(--ink)); }
+.c.T.own.sun { background: color-mix(in srgb, var(--sc) 30%, var(--sunbg)); }
+.c.T.m { opacity: 0.9; }
+.covx.sh { min-height: 30px; font-size: 14px; }
+@media (max-width: 560px) { .shift-head { padding: 7px 10px; } .shift-head b { font-size: 15px; } .shift-head span { font-size: 12px; } }

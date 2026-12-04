@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DL, DN, fmtDM, toISO, today } from '../engine/dates';
 import { legalWeeklyLimit } from '../engine/law';
 import { shiftLetter } from '../engine/shifts';
@@ -35,6 +35,21 @@ export function WeekView({ sc, week, setWeek, onCell, onDay, onWhats, onPdf, ani
   const cur = weeks[k];
   const todayIso = toISO(today());
   const chips = useRef<HTMLDivElement>(null);
+  const [mode, setModeState] = useState<'turno' | 'pessoa'>(() => {
+    try {
+      return localStorage.getItem('montesuaescala:semana') === 'pessoa' ? 'pessoa' : 'turno';
+    } catch {
+      return 'turno';
+    }
+  });
+  const setMode = (m: 'turno' | 'pessoa') => {
+    setModeState(m);
+    try {
+      localStorage.setItem('montesuaescala:semana', m);
+    } catch {
+      /* sem armazenamento */
+    }
+  };
   const multi = sc.shifts.length > 1;
   const roles = sc.plan.cfg.roles;
 
@@ -55,6 +70,80 @@ export function WeekView({ sc, week, setWeek, onCell, onDay, onWhats, onPdf, ani
   const sameOffs = real.length === 7 && offs.every((o) => o === offs[0]);
   const limit = sc.plan.cfg.weeklyHoursLimit < 0 ? legalWeeklyLimit(real[real.length - 1].iso) : sc.plan.cfg.weeklyHoursLimit;
   const bad = missing.length > 0 || roleGaps.length > 0;
+  const byShift = multi && mode === 'turno';
+
+  // turno principal de cada pessoa nesta semana (o que ela mais faz); sem trabalho, o turno base
+  const mainShift = sc.plan.people.map((_, i) => {
+    const cnt = new Array(sc.shifts.length).fill(0);
+    real.forEach((d) => d.cells[i].s === 'T' && cnt[d.cells[i].shift]++);
+    const best = cnt.indexOf(Math.max(...cnt));
+    return Math.max(...cnt) > 0 ? best : sc.baseShift[i];
+  });
+  const groups = byShift
+    ? sc.shifts.map((_, k) => ({ k, people: sc.plan.people.map((_, i) => i).filter((i) => mainShift[i] === k) })).filter((g) => g.people.length)
+    : [{ k: -1, people: sc.plan.people.map((_, i) => i) }];
+
+  const personRow = (i: number, k: number) => {
+    const p = sc.plan.people[i];
+    const sub = multi
+      ? byShift
+        ? roles.length && p.roles.length ? roles.filter((r) => p.roles.includes(r.id)).map((r) => r.name).join(', ') : ''
+        : sc.shifts[sc.baseShift[i]]?.name
+      : roles.length
+        ? p.roles.length
+          ? roles.filter((r) => p.roles.includes(r.id)).map((r) => r.name).join(', ')
+          : 'Faz de tudo'
+        : '';
+    return (
+      <Row key={p.id}>
+        <div className="pill" style={{ background: p.color, color: inkOn(p.color) }} title={p.name}>
+          <Avatar id={p.id} color={p.color} size={30} />
+          <span>
+            <b>{p.name}</b>
+            {sub && <small>{sub}</small>}
+          </span>
+        </div>
+        {cur.days.map((d, j) => {
+          if (!d) return <span key={j} className="c N" />;
+          const c = d.cells[i];
+          const role = c.role !== undefined ? roles[c.role]?.name : '';
+          // no modo por turno, quem está no próprio turno ganha o ✓; outro turno mostra a letra e a cor dele
+          const same = byShift && c.s === 'T' && c.shift === k;
+          return (
+            <button
+              key={j}
+              type="button"
+              className={`c ${c.s}${multi && !same ? ' m' : ''}${same ? ' own' : ''}${d.hol && c.s === 'T' ? ' hd' : ''}${c.ov ? ' ov' : ''}${j === 6 ? ' sun' : ''}`}
+              style={{ ...(same ? { ['--sc' as string]: sc.shifts[k].color } : cellStyle(c, sc.shifts)), ['--i' as string]: i * 7 + j }}
+              title={`${p.name} · ${DL[d.wd]} ${fmtDM(d.date)} · ${cellName(c, sc.shifts)}${role ? ' · ' + role : ''}`}
+              aria-label={`${p.name}, ${DL[d.wd]} ${fmtDM(d.date)}: ${cellName(c, sc.shifts)}${role ? `, ${role}` : ''}${c.ov ? ' (ajuste manual)' : ''}`}
+              onClick={(e) => onCell({ person: p, pi: i, day: d, rect: e.currentTarget.getBoundingClientRect() })}
+            >
+              {same ? <Icon n="check" size={18} /> : <CellBody sc={sc} d={d} i={i} />}
+            </button>
+          );
+        })}
+      </Row>
+    );
+  };
+
+  const covRow = (k: number) => (
+    <Fragment key={'cov' + k}>
+      <div className="nm-foot">{k >= 0 ? `no turno / mínimo` : 'na escala / mínimo'}</div>
+      {cur.days.map((d, j) => {
+        if (!d) return <span key={j} />;
+        const have = k >= 0 ? d.cov[k] : d.total;
+        const need = k >= 0 ? d.need[k] : d.need.reduce((a, b) => a + b, 0);
+        const low = k >= 0 ? need > 0 && have < need : d.need.some((n, s) => n > 0 && d.cov[s] < n);
+        return (
+          <button key={j} type="button" className={'covx' + (low ? ' low' : '') + (k >= 0 ? ' sh' : '')} onClick={() => onDay(d)} aria-label={`${have} de ${need} em ${fmtDM(d.date)}`}>
+            <b>{have}</b>
+            {need ? <span>/{need}</span> : null}
+          </button>
+        );
+      })}
+    </Fragment>
+  );
 
   return (
     <div className="weekv">
@@ -70,6 +159,13 @@ export function WeekView({ sc, week, setWeek, onCell, onDay, onWhats, onPdf, ani
           );
         })}
       </div>
+
+      {multi && (
+        <div className="seg-tabs vmode" role="group" aria-label="Organizar a semana">
+          <button type="button" aria-pressed={mode === 'turno'} onClick={() => setMode('turno')}>Separar por turno</button>
+          <button type="button" aria-pressed={mode === 'pessoa'} onClick={() => setMode('pessoa')}>Todos juntos</button>
+        </div>
+      )}
 
       <p className={'wstatus ' + (bad ? 'bad' : 'ok')}>
         <Icon n={bad ? 'alert' : 'check'} size={18} />
@@ -108,56 +204,21 @@ export function WeekView({ sc, week, setWeek, onCell, onDay, onWhats, onPdf, ani
               {d?.hol && <em title={d.hol.name}>{d.hol.name}</em>}
             </button>
           ))}
-          {sc.plan.people.map((p, i) => {
-            const sub = multi
-              ? sc.shifts[sc.baseShift[i]]?.name
-              : roles.length
-                ? p.roles.length
-                  ? roles.filter((r) => p.roles.includes(r.id)).map((r) => r.name).join(', ')
-                  : 'Faz de tudo'
-                : '';
-            return (
-              <Row key={p.id}>
-                <div className="pill" style={{ background: p.color, color: inkOn(p.color) }} title={p.name}>
-                  <Avatar id={p.id} color={p.color} size={30} />
-                  <span>
-                    <b>{p.name}</b>
-                    {sub && <small>{sub}</small>}
-                  </span>
+          {groups.map((g) => (
+            <Fragment key={g.k}>
+              {byShift && (
+                <div className="shift-head" style={{ ['--sc' as string]: sc.shifts[g.k].color }}>
+                  <i className="dot" style={{ background: sc.shifts[g.k].color }} />
+                  <b>{sc.shifts[g.k].name}</b>
+                  <span>{sc.shifts[g.k].start}–{sc.shifts[g.k].end}</span>
+                  <span className="sh-n">{g.people.length} {g.people.length === 1 ? 'pessoa' : 'pessoas'}</span>
                 </div>
-                {cur.days.map((d, j) => {
-                  if (!d) return <span key={j} className="c N" />;
-                  const c = d.cells[i];
-                  const role = c.role !== undefined ? roles[c.role]?.name : '';
-                  return (
-                    <button
-                      key={j}
-                      type="button"
-                      className={`c ${c.s}${multi ? ' m' : ''}${d.hol && c.s === 'T' ? ' hd' : ''}${c.ov ? ' ov' : ''}${j === 6 ? ' sun' : ''}`}
-                      style={{ ...cellStyle(c, sc.shifts), ['--i' as string]: i * 7 + j }}
-                      title={`${p.name} · ${DL[d.wd]} ${fmtDM(d.date)} · ${cellName(c, sc.shifts)}${role ? ' · ' + role : ''}`}
-                      aria-label={`${p.name}, ${DL[d.wd]} ${fmtDM(d.date)}: ${cellName(c, sc.shifts)}${role ? `, ${role}` : ''}${c.ov ? ' (ajuste manual)' : ''}`}
-                      onClick={(e) => onCell({ person: p, pi: i, day: d, rect: e.currentTarget.getBoundingClientRect() })}
-                    >
-                      <CellBody sc={sc} d={d} i={i} />
-                    </button>
-                  );
-                })}
-              </Row>
-            );
-          })}
-          <div className="nm-foot">na escala / mínimo</div>
-          {cur.days.map((d, j) => {
-            if (!d) return <span key={j} />;
-            const need = d.need.reduce((a, b) => a + b, 0);
-            const low = d.need.some((n, s) => n > 0 && d.cov[s] < n);
-            return (
-              <button key={j} type="button" className={'covx' + (low ? ' low' : '')} onClick={() => onDay(d)} aria-label={`${d.total} de ${need} em ${fmtDM(d.date)}`}>
-                <b>{d.total}</b>
-                {need ? <span>/{need}</span> : null}
-              </button>
-            );
-          })}
+              )}
+              {g.people.map((i) => personRow(i, byShift ? g.k : -1))}
+              {byShift && covRow(g.k)}
+            </Fragment>
+          ))}
+          {!byShift && covRow(-1)}
         </div>
       </article>
 
