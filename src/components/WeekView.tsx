@@ -42,6 +42,7 @@ export function WeekView({ sc, week, setWeek, onCell, onDay, onWhats, onPdf, ani
       return 'turno';
     }
   });
+  const [only, setOnly] = useState(-1);
   const setMode = (m: 'turno' | 'pessoa') => {
     setModeState(m);
     try {
@@ -180,47 +181,62 @@ export function WeekView({ sc, week, setWeek, onCell, onDay, onWhats, onPdf, ani
         </span>
       </p>
 
-      <article className="wk" key={`${cur.w}-${animKey}`}>
-        <div className="g" role="grid" aria-label={`Semana de ${fmtDM(real[0].date)}`}>
-          <span />
-          {cur.days.map((d, j) => (
-            <button
-              key={j}
-              type="button"
-              className={'dh' + (j === 6 ? ' sun' : j === 5 ? ' sat' : '') + (d?.iso === todayIso ? ' now' : '') + (d?.hol ? ' hol' : '')}
-              disabled={!d}
-              onClick={() => d && onDay(d)}
-              aria-label={d ? `Ver ${DL[d.wd]} ${fmtDM(d.date)}` : undefined}
-            >
-              {j === 6 ? (
-                <svg className="sunic" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-                  <circle cx="12" cy="12" r="4.5" fill="#f5b400" />
-                  <g stroke="#f5b400" strokeWidth="2" strokeLinecap="round">{[0, 45, 90, 135, 180, 225, 270, 315].map((a) => <line key={a} x1="12" y1="2.5" x2="12" y2="5" transform={`rotate(${a} 12 12)`} />)}</g>
-                </svg>
-              ) : (
-                <span>{DN[j]}</span>
-              )}
-              <b>{d ? d.date.getDate() : ''}</b>
-              {d?.hol && <em title={d.hol.name}>{d.hol.name}</em>}
+      {byShift && (
+        <div className="shtabs" role="tablist" aria-label="Turnos">
+          <button type="button" role="tab" aria-selected={only < 0} onClick={() => setOnly(-1)}>Todos os turnos</button>
+          {groups.map((g) => (
+            <button key={g.k} type="button" role="tab" aria-selected={only === g.k} onClick={() => setOnly(g.k)} style={{ ['--sc' as string]: sc.shifts[g.k].color }}>
+              <i className="dot" style={{ background: sc.shifts[g.k].color }} />
+              {sc.shifts[g.k].name}
             </button>
           ))}
-          {groups.map((g) => (
-            <Fragment key={g.k}>
-              {byShift && (
-                <div className="shift-head" style={{ ['--sc' as string]: sc.shifts[g.k].color }}>
-                  <i className="dot" style={{ background: sc.shifts[g.k].color }} />
-                  <b>{sc.shifts[g.k].name}</b>
-                  <span>{sc.shifts[g.k].start}–{sc.shifts[g.k].end}</span>
-                  <span className="sh-n">{g.people.length} {g.people.length === 1 ? 'pessoa' : 'pessoas'}</span>
-                </div>
-              )}
-              {g.people.map((i) => personRow(i, byShift ? g.k : -1))}
-              {byShift && covRow(g.k)}
-            </Fragment>
-          ))}
-          {!byShift && covRow(-1)}
         </div>
-      </article>
+      )}
+
+      {groups
+        .filter((g) => !byShift || only < 0 || g.k === only)
+        .map((g, gi) => (
+          <article
+            className={'wk' + (byShift ? ' wk-shift' : '')}
+            key={`${cur.w}-${animKey}-${g.k}`}
+            style={byShift ? { ['--sc' as string]: sc.shifts[g.k].color, animationDelay: `${gi * 80}ms` } : undefined}
+          >
+            {byShift && (
+              <header className="shift-title">
+                <i className="dot" style={{ background: sc.shifts[g.k].color }} />
+                <h3>{sc.shifts[g.k].name}</h3>
+                <span>{sc.shifts[g.k].start}–{sc.shifts[g.k].end}</span>
+                <span className="sh-n">{g.people.length} {g.people.length === 1 ? 'pessoa' : 'pessoas'}</span>
+              </header>
+            )}
+            <div className="g" role="grid" aria-label={`${byShift ? sc.shifts[g.k].name + ', s' : 'S'}emana de ${fmtDM(real[0].date)}`}>
+              <span />
+              {cur.days.map((d, j) => (
+                <button
+                  key={j}
+                  type="button"
+                  className={'dh' + (j === 6 ? ' sun' : j === 5 ? ' sat' : '') + (d?.iso === todayIso ? ' now' : '') + (d?.hol ? ' hol' : '')}
+                  disabled={!d}
+                  onClick={() => d && onDay(d)}
+                  aria-label={d ? `Ver ${DL[d.wd]} ${fmtDM(d.date)}` : undefined}
+                >
+                  {j === 6 ? (
+                    <svg className="sunic" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                      <circle cx="12" cy="12" r="4.5" fill="#f5b400" />
+                      <g stroke="#f5b400" strokeWidth="2" strokeLinecap="round">{[0, 45, 90, 135, 180, 225, 270, 315].map((x) => <line key={x} x1="12" y1="2.5" x2="12" y2="5" transform={`rotate(${x} 12 12)`} />)}</g>
+                    </svg>
+                  ) : (
+                    <span>{DN[j]}</span>
+                  )}
+                  <b>{d ? d.date.getDate() : ''}</b>
+                  {d?.hol && <em title={d.hol.name}>{d.hol.name}</em>}
+                </button>
+              ))}
+              {g.people.map((i) => personRow(i, byShift ? g.k : -1))}
+              {covRow(byShift ? g.k : -1)}
+            </div>
+          </article>
+        ))}
 
       <p className="winfo">
         {fmtDM(real[0].date)} a {fmtDM(real[real.length - 1].date)}
