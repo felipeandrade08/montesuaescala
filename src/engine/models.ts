@@ -9,7 +9,7 @@ export interface ModelInfo {
 
 export const MODELS: ModelInfo[] = [
   { id: '5x2', label: '5x2', desc: '5 dias de trabalho e 2 de folga por semana. O mais comum no comércio e em escritórios.' },
-  { id: '6x1', label: '6x1', desc: '6 dias de trabalho e 1 folga por semana. Comum em supermercados, restaurantes e atendimento.' },
+  { id: '6x1', label: '6x1', desc: '6 dias de trabalho e 1 folga por semana. Com a EC 141/2026, deixa de valer como regra geral a partir de 16/12/2026: o app avisa nas semanas com menos de 2 folgas.' },
   { id: '4x2', label: '4x2', desc: 'Ciclo contínuo de 4 dias de trabalho e 2 de folga. Usado em operações 24h e indústria.' },
   { id: '12x36', label: '12x36', desc: '12 horas de trabalho e 36 de descanso, dia sim, dia não. Saúde, portaria e vigilância.' },
   { id: 'custom', label: 'Livre', desc: 'Monte seu próprio ciclo: escolha quantos dias de trabalho e quantos de folga.' },
@@ -47,10 +47,20 @@ export function seq6x1(cfg: Config): number[] {
   return Array.from({ length: L }, (_, k) => Math.round(6 - (k * 6) / (L - 1)));
 }
 
+/**
+ * 5x2 rotativa com domingo a cada menos de 6 semanas: cada pessoa tem um par fixo de folga na semana
+ * (ex.: Ter e Qua) e, a cada L semanas, troca por "dia seguinte + domingo" (ex.: Qua e Dom).
+ * Assim o domingo gira sem empilhar folgas no fim de semana, e nunca passa de 6 dias seguidos.
+ */
+export function sundayCycle5x2(cfg: Config): number {
+  const L = Math.min(6, Math.max(2, cfg.sundayEveryWeeks || 6));
+  return L < 6 ? L : 0;
+}
+
 /** Quantas fases distintas o modelo tem (quantos "pontos de partida" uma pessoa pode ter). */
 export function phaseCount(cfg: Config): number {
   switch (cfg.model) {
-    case '5x2': return cfg.rotate ? seq5x2(cfg).length : 6;
+    case '5x2': return cfg.rotate ? (sundayCycle5x2(cfg) ? 5 * sundayCycle5x2(cfg) : seq5x2(cfg).length) : 6;
     case '6x1': return cfg.rotate ? seq6x1(cfg).length : 7;
     case '4x2': return 6;
     case '12x36': return 2;
@@ -63,7 +73,11 @@ export function phaseCount(cfg: Config): number {
 
 export function phaseLabel(cfg: Config, p: number): string {
   switch (cfg.model) {
-    case '5x2': return cfg.rotate ? `Começa com folga ${PAIRS[seq5x2(cfg)[p]]}` : `Folga ${PAIRS[p]}`;
+    case '5x2': {
+      const L = sundayCycle5x2(cfg);
+      if (cfg.rotate && L) return `Folga ${PAIRS[p % 5]}, domingo na ${Math.floor(p / 5) + 1}ª semana`;
+      return cfg.rotate ? `Começa com folga ${PAIRS[seq5x2(cfg)[p]]}` : `Folga ${PAIRS[p]}`;
+    }
     case '6x1': return cfg.rotate ? `Começa com folga ${DN[seq6x1(cfg)[p]]}` : `Folga ${DN[p]}`;
     case '12x36': return p === 0 ? 'Equipe A' : 'Equipe B';
     default: return `Fase ${p + 1}`;
@@ -74,6 +88,8 @@ export function phaseLabel(cfg: Config, p: number): string {
 export function autoPhase(cfg: Config, j: number, g: number): number {
   const P = phaseCount(cfg);
   const k = Math.floor((j * P) / Math.max(g, 1)) % P;
+  const L = cfg.model === '5x2' && cfg.rotate ? sundayCycle5x2(cfg) : 0;
+  if (L) return (Math.floor((j * 5) / Math.max(g, 1)) % 5) + 5 * (j % L);
   if (cfg.model === '5x2' && !cfg.rotate) return (5 + k) % 6; // primeira pessoa folga no fim de semana
   if (cfg.model === '6x1' && !cfg.rotate) return (6 + k) % 7; // primeira folga no domingo
   return k;
@@ -90,6 +106,12 @@ export function patternOff(cfg: Config, phase: number, d: number, w: number, wd:
     case '5x2': {
       // par de folga q cobre os dias q e q+1
       let q = phase;
+      const L = cfg.rotate ? sundayCycle5x2(cfg) : 0;
+      if (L) {
+        const b = phase % 5;
+        const k = (Math.floor(phase / 5) + w) % L;
+        return k === 0 ? wd === b + 1 || wd === 6 : wd === b || wd === b + 1;
+      }
       if (cfg.rotate) {
         const seq = seq5x2(cfg);
         q = seq[(phase + w) % seq.length];

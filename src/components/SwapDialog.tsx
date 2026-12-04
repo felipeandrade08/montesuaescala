@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DL, DN, fmtDM, parseISO } from '../engine/dates';
 import { generate } from '../engine/generate';
-import { applySwap, normalizeSwap, swapOptions, type Swap } from '../engine/swap';
+import { applyMove, applySwap, checkMove, moveOptions, normalizeMove, normalizeSwap, swapOptions, type Swap } from '../engine/swap';
 import type { Plan, Schedule } from '../engine/types';
 import { validate } from '../engine/validate';
 import { Icon } from './ui';
@@ -26,8 +26,9 @@ export function swapText(plan: Plan, s: Swap): string {
 }
 
 /** Troca de folga entre duas pessoas, com conferência das regras antes de confirmar. */
-export function SwapDialog({ sc, start, onApply, onClose }: { sc: Schedule; start: { aId: string; iso: string }; onApply: (plan: Plan, swap: Swap) => void; onClose: () => void }) {
+export function SwapDialog({ sc, start, onApply, onMove, onClose }: { sc: Schedule; start: { aId: string; iso: string }; onApply: (plan: Plan, swap: Swap) => void; onMove: (plan: Plan, text: string) => void; onClose: () => void }) {
   const plan = sc.plan;
+  const [mode, setMode] = useState<'move' | 'swap'>('move');
   const opts = useMemo(() => swapOptions(sc, start.aId, start.iso), [sc, start]);
   const [bId, setB] = useState(opts[0]?.b ?? '');
   const other = opts.find((o) => o.b === bId)?.other ?? [];
@@ -67,9 +68,15 @@ export function SwapDialog({ sc, start, onApply, onClose }: { sc: Schedule; star
           <button type="button" className="x" aria-label="Fechar" onClick={onClose}><Icon n="close" /></button>
         </header>
         <p className="mute">
-          <b style={{ color: 'var(--ink)' }}>{a.name}</b> {aWorks ? 'trabalha' : 'folga'} em <b style={{ color: 'var(--ink)' }}>{fmt(start.iso)}</b>. Escolha com quem trocar.
+          <b style={{ color: 'var(--ink)' }}>{a.name}</b> {aWorks ? 'trabalha' : 'folga'} em <b style={{ color: 'var(--ink)' }}>{fmt(start.iso)}</b>.
         </p>
-        {!opts.length ? (
+        <div className="seg-tabs">
+          <button type="button" aria-pressed={mode === 'move'} onClick={() => setMode('move')}>Mudar o dia da folga</button>
+          <button type="button" aria-pressed={mode === 'swap'} onClick={() => setMode('swap')}>Trocar com um colega</button>
+        </div>
+        {mode === 'move' ? (
+          <MovePane sc={sc} aId={start.aId} iso={start.iso} aWorks={aWorks} onDone={onMove} onClose={onClose} />
+        ) : !opts.length ? (
           <p className="empty-note">Ninguém está em situação oposta perto dessa data para fazer a troca.</p>
         ) : (
           <>
@@ -100,5 +107,52 @@ export function SwapDialog({ sc, start, onApply, onClose }: { sc: Schedule; star
         )}
       </div>
     </div>
+  );
+}
+
+function MovePane({ sc, aId, iso, aWorks, onDone, onClose }: { sc: Schedule; aId: string; iso: string; aWorks: boolean; onDone: (plan: Plan, text: string) => void; onClose: () => void }) {
+  const opts = useMemo(() => moveOptions(sc, aId, iso), [sc, aId, iso]);
+  const [other, setOther] = useState(opts[0] ?? '');
+  const [useFix, setUseFix] = useState(true);
+  const a = sc.plan.people.find((p) => p.id === aId)!;
+  if (!opts.length) return <p className="empty-note">Não há outro dia nesta semana para mudar a folga.</p>;
+  const m = normalizeMove(sc, aId, iso, other || opts[0]);
+  const chk = checkMove(sc, m);
+  const fixP = chk.fixWith ? sc.plan.people.find((p) => p.id === chk.fixWith) : undefined;
+  const short = (x: string) => fmt(x).toLowerCase();
+  return (
+    <>
+      <p className="lab-caps">{aWorks ? `${a.name} folga em ${short(iso)} e trabalha em` : `Trocar a folga de ${short(iso)} por`}</p>
+      <div className="daypick">
+        {opts.map((x) => (
+          <button key={x} type="button" aria-pressed={(other || opts[0]) === x} onClick={() => setOther(x)}>{fmt(x).toUpperCase()}</button>
+        ))}
+      </div>
+      <div className={'check-box ' + (chk.hole && !(fixP && useFix) ? 'bad' : 'ok')}>
+        <Icon n={chk.hole && !(fixP && useFix) ? 'alert' : 'check'} size={18} />
+        {chk.hole ? (fixP && useFix ? 'Não cria buraco, com o ajuste abaixo.' : `Cria buraco em ${short(m.to)}: fica abaixo do mínimo.`) : 'Não cria buraco.'}
+      </div>
+      <p className="desc">{a.name} folga {short(m.to)} em vez de {short(m.from)}.</p>
+      {chk.hole && fixP && (
+        <label className="chk"><input type="checkbox" checked={useFix} onChange={(e) => setUseFix(e.target.checked)} /> Para fechar, mudar também a folga de {fixP.name} ({short(m.to)} para {short(m.from)})</label>
+      )}
+      <div className="modal-actions">
+        <button type="button" className="btn" onClick={onClose}>Cancelar</button>
+        <button
+          type="button"
+          className="btn dark big"
+          onClick={() => {
+            const fix = chk.hole && fixP && useFix ? fixP.id : undefined;
+            const next = applyMove(sc.plan, sc, m, fix);
+            const empresa = sc.plan.cfg.brand.name ? ` · ${sc.plan.cfg.brand.name}` : '';
+            const lines = [`*Mudança de folga${empresa}*`, '', `${a.name} folga ${short(m.to)} em vez de ${short(m.from)}.`];
+            if (fix && fixP) lines.push(`${fixP.name} folga ${short(m.from)} em vez de ${short(m.to)}.`);
+            onDone(next, lines.join('\n'));
+          }}
+        >
+          Fazer a troca
+        </button>
+      </div>
+    </>
   );
 }

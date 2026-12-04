@@ -1,4 +1,5 @@
 import { DL, fmtDM, fmtHours, hm, parseISO } from './dates';
+import { legalWeeklyLimit, twoRestDaysInForce } from './law';
 import { shiftSpan, shiftWork } from './shifts';
 import type { Issue, Schedule } from './types';
 
@@ -57,30 +58,61 @@ export function validate(sc: Schedule): Issue[] {
       }
     }
 
-    // horas por semana (só semanas completas; 12x36 tem regime próprio)
-    if (cfg.weeklyHoursLimit > 0 && cfg.model !== '12x36') {
-      const byWeek = new Map<number, { min: number; n: number; first: string }>();
-      for (const day of days) {
-        const e = byWeek.get(day.w) ?? { min: 0, n: 0, first: day.iso };
-        e.n++;
-        const c = day.cells[i];
-        if (c.s === 'T') e.min += shiftWork(shifts[c.shift]);
-        byWeek.set(day.w, e);
-      }
+    // semanas completas: horas, folgas e jornada diária (12x36 tem regime próprio)
+    const byWeek = new Map<number, { min: number; n: number; off: number; first: string; last: string }>();
+    for (const day of days) {
+      const e = byWeek.get(day.w) ?? { min: 0, n: 0, off: 0, first: day.iso, last: day.iso };
+      e.n++;
+      e.last = day.iso;
+      const c = day.cells[i];
+      if (c.s === 'T') e.min += shiftWork(shifts[c.shift]);
+      else e.off++;
+      byWeek.set(day.w, e);
+    }
+    if (cfg.model !== '12x36') {
       for (const e of byWeek.values()) {
-        if (e.n === 7 && e.min > cfg.weeklyHoursLimit * 60) {
-          issues.push({ type: 'hours', severity: 'aviso', personId: p.id, date: e.first, msg: `${p.name} soma ${fmtHours(e.min)} na semana de ${fmtDM(parseISO(e.first))} (limite ${cfg.weeklyHoursLimit}h).` });
+        if (e.n !== 7) continue;
+        const limit = cfg.weeklyHoursLimit < 0 ? legalWeeklyLimit(e.last) : cfg.weeklyHoursLimit;
+        if (limit > 0 && e.min > limit * 60) {
+          issues.push({ type: 'hours', severity: 'aviso', personId: p.id, date: e.first, msg: `${p.name} soma ${fmtHours(e.min)} na semana de ${fmtDM(parseISO(e.first))} (limite ${limit}h).` });
+        }
+        if (cfg.minOffPerWeek > 0 && e.off < cfg.minOffPerWeek && twoRestDaysInForce(e.last)) {
+          issues.push({ type: 'weekoff', severity: 'erro', personId: p.id, date: e.first, msg: `${p.name} tem só ${e.off} ${e.off === 1 ? 'folga' : 'folgas'} na semana de ${fmtDM(parseISO(e.first))} (mínimo ${cfg.minOffPerWeek}).` });
         }
       }
     }
   });
 
+  // jornada diária acima do limite (por turno, uma vez só)
+  if (cfg.maxDailyHours > 0 && cfg.model !== '12x36') {
+    shifts.forEach((s) => {
+      const w = shiftWork(s);
+      if (w > cfg.maxDailyHours * 60 && days.some((d) => d.cells.some((c) => c.s === 'T' && shifts[c.shift] === s))) {
+        issues.push({ type: 'daily', severity: 'aviso', date: days[0].iso, msg: `${shifts.length > 1 ? `O turno ${s.name}` : 'O expediente'} tem ${fmtHours(w)} de trabalho por dia, acima de ${cfg.maxDailyHours}h. Só vale com acordo ou convenção coletiva.` });
+      }
+    });
+  }
+
+  // funções sem ninguém
+  if (cfg.roles.length) {
+    for (const day of days) {
+      shifts.forEach((s, k) => {
+        if (!day.cov[k]) return;
+        cfg.roles.forEach((r, j) => {
+          if (r.min > 0 && day.roleCov[k][j] < r.min) {
+            issues.push({ type: 'role', severity: 'aviso', date: day.iso, msg: `${DL[day.wd]} ${fmtDM(day.date)}: ${r.name} com ${day.roleCov[k][j]} de ${r.min}${shifts.length > 1 ? ` no turno ${s.name}` : ''}.` });
+          }
+        });
+      });
+    }
+  }
+
   // cobertura mínima por turno
   for (const day of days) {
     shifts.forEach((s, k) => {
-      if (s.min > 0 && day.cov[k] < s.min) {
+      if (day.need[k] > 0 && day.cov[k] < day.need[k]) {
         const label = shifts.length > 1 ? ` no turno ${s.name}` : '';
-        issues.push({ type: 'coverage', severity: 'aviso', date: day.iso, msg: `${DL[day.wd]} ${fmtDM(day.date)}: ${day.cov[k]} de ${s.min} pessoas${label}.` });
+        issues.push({ type: 'coverage', severity: 'aviso', date: day.iso, msg: `${DL[day.wd]} ${fmtDM(day.date)}: ${day.cov[k]} de ${day.need[k]} pessoas${label}.` });
       }
     });
   }
@@ -140,10 +172,12 @@ export function score(sc: Schedule): Score {
   let sq = 0;
   let n = 0;
   for (const day of sc.days) {
-    sc.shifts.forEach((s, k) => {
+    sc.shifts.forEach((_, k) => {
       const c = day.cov[k];
-      deficit += Math.max(0, s.min - c);
-      const r = s.min > 0 ? c / s.min : c;
+      const need = day.need[k];
+      deficit += Math.max(0, need - c);
+      day.roleCov[k]?.forEach((v, j) => (deficit += c ? Math.max(0, sc.plan.cfg.roles[j].min - v) * 0.5 : 0));
+      const r = need > 0 ? c / need : c;
       minCoverage = Math.min(minCoverage, c);
       sum += r;
       sq += r * r;
@@ -152,7 +186,7 @@ export function score(sc: Schedule): Score {
   }
   const mean = n ? sum / n : 0;
   const spread = n ? Math.sqrt(Math.max(0, sq / n - mean * mean)) : 0;
-  const violations = issues.filter((x) => x.type !== 'coverage').length;
+  const violations = issues.filter((x) => x.type !== 'coverage' && x.type !== 'role' && x.type !== 'daily').length;
   const sundays = sc.plan.people.map((_, i) => personStats(sc, i).sundays);
   const sm = sundays.reduce((a, b) => a + b, 0) / Math.max(1, sundays.length);
   const sundaySpread = Math.sqrt(sundays.reduce((a, b) => a + (b - sm) ** 2, 0) / Math.max(1, sundays.length));

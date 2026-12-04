@@ -71,6 +71,15 @@ export function generate(plan: Plan, weeksOverride?: number): Schedule {
   const R = S > 1 ? ROTATION_WEEKS[cfg.shiftRotation] : 0;
   const shiftIdx = new Map(shifts.map((s, i) => [s.id, i]));
 
+  const NR = cfg.roles.length;
+  const roleIds = cfg.roles.map((r) => r.id);
+  const skills = people.map((p) => {
+    const known = (p.roles ?? []).filter((id) => roleIds.includes(id));
+    return (p.roles ?? []).length === 0 ? roleIds.map((_, r) => r) : known.map((id) => roleIds.indexOf(id));
+  });
+  const roleCount = people.map(() => new Array(NR).fill(0));
+  const peak = new Set(cfg.peakDays ?? []);
+
   // estado da rotação de turno de cada pessoa
   const cur = baseShift.slice();
   const lastEpoch = new Array(people.length).fill(0);
@@ -112,7 +121,41 @@ export function generate(plan: Plan, weeksOverride?: number): Schedule {
       if (cell.s === 'T') cov[cell.shift]++;
       return cell;
     });
-    days.push({ i: d, date, iso, wd, w, hol, cells, cov, total: cov.reduce((x, y) => x + y, 0) });
+    const need = shifts.map((s) => (s.min > 0 ? s.min + (peak.has(wd) ? Math.max(0, cfg.peakExtra || 0) : 0) : 0));
+    const roleCov = shifts.map(() => new Array(NR).fill(0));
+    if (NR) assignRoles(cfg.roles.map((r) => r.min), shifts.length, cells, skills, roleCount, roleCov);
+    days.push({ i: d, date, iso, wd, w, hol, cells, cov, need, roleCov, total: cov.reduce((x, y) => x + y, 0) });
   }
   return { plan, shifts, days, baseShift, phase };
+}
+
+/**
+ * Distribui as funções do dia entre quem está trabalhando em cada turno.
+ * Primeiro garante o mínimo de cada função (começando pela mais difícil de cobrir e por quem sabe menos coisas),
+ * depois espalha o resto da equipe. O rodízio usa quantas vezes cada um já fez cada função.
+ */
+function assignRoles(mins: number[], S: number, cells: Cell[], skills: number[][], count: number[][], roleCov: number[][]) {
+  const R = mins.length;
+  for (let k = 0; k < S; k++) {
+    const workers = cells.map((c, i) => (c.s === 'T' && c.shift === k ? i : -1)).filter((i) => i >= 0);
+    if (!workers.length) continue;
+    const free = new Set(workers);
+    const qualified = (r: number) => workers.filter((i) => skills[i].includes(r)).length;
+    const order = Array.from({ length: R }, (_, r) => r).sort((a, b) => qualified(a) - qualified(b));
+    const give = (i: number, r: number) => {
+      cells[i].role = r;
+      count[i][r]++;
+      roleCov[k][r]++;
+      free.delete(i);
+    };
+    for (const r of order) {
+      const cands = [...free].filter((i) => skills[i].includes(r)).sort((a, b) => skills[a].length - skills[b].length || count[a][r] - count[b][r]);
+      cands.slice(0, mins[r]).forEach((i) => give(i, r));
+    }
+    for (const i of [...free]) {
+      if (!skills[i].length) continue;
+      const r = skills[i].slice().sort((a, b) => roleCov[k][a] / Math.max(1, mins[a]) - roleCov[k][b] / Math.max(1, mins[b]) || count[i][a] - count[i][b])[0];
+      give(i, r);
+    }
+  }
 }

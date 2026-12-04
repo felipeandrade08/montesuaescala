@@ -1,6 +1,6 @@
 import { cycleShape } from './models';
 import { effectiveShifts } from './shifts';
-import type { Plan } from './types';
+import type { Plan, Schedule } from './types';
 
 export interface StaffLine {
   shiftId: string;
@@ -23,12 +23,16 @@ export interface Staffing {
  * Cada pessoa trabalha work/(work+off) dos dias, então precisa de min × (work+off)/work pessoas.
  * Com reserva de férias, soma 1/11 (cada pessoa fica 1 mês fora a cada 12).
  */
-export function staffing(plan: Plan, baseShift: number[], vacationReserve: boolean): Staffing {
+export function staffing(plan: Plan, baseShift: number[], vacationReserve: boolean, sc?: Schedule): Staffing {
   const shifts = effectiveShifts(plan.cfg);
   const { work, off } = cycleShape(plan.cfg);
   const ratio = (work + off) / work;
   const lines = shifts.map((s, k) => {
-    const raw = s.min * ratio * (vacationReserve ? 12 / 11 : 1);
+    // com dias de pico, a média de gente pedida sobe; o pior dia também precisa caber
+    const needs = sc ? sc.days.map((d) => d.need[k]) : [s.min];
+    const avg = needs.reduce((a, b) => a + b, 0) / Math.max(1, needs.length);
+    const peak = Math.max(0, ...needs);
+    const raw = Math.max(avg * ratio, peak) * (vacationReserve ? 12 / 11 : 1);
     return {
       shiftId: s.id,
       name: s.name,
