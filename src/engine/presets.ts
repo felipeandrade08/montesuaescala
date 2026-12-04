@@ -1,4 +1,4 @@
-import { mondayOf, today, toISO } from './dates';
+import { today, toISO } from './dates';
 import { SHIFT_PRESETS } from './shifts';
 import type { Config, Person, Plan, Role, Shift } from './types';
 
@@ -24,8 +24,10 @@ export function baseConfig(): Config {
     customWork: 5,
     customOff: 2,
     rotate: true,
-    start: toISO(mondayOf(today())),
+    start: toISO(new Date(today().getFullYear(), today().getMonth(), 1)),
     weeks: 12,
+    period: 'months',
+    months: 1,
     useShifts: false,
     shifts: withMin('tres', 3),
     shiftRotation: 'fixed',
@@ -183,6 +185,12 @@ export function normalizePlan(input: unknown): Plan | null {
   // planos de antes da EC 141/2026 guardavam 44h fixas: passam a seguir a lei pela data
   if (p.cfg.weeklyHoursLimit === 44 && (p.cfg as Partial<Config>).minOffPerWeek === undefined) cfg.weeklyHoursLimit = -1;
   cfg.weeks = Math.min(52, Math.max(1, Number(cfg.weeks) || 12));
+  // escalas de antes do período por mês passam a calcular meses inteiros
+  if (p.cfg.period !== 'months' && p.cfg.period !== 'weeks') {
+    cfg.period = 'months';
+    cfg.months = Math.min(12, Math.max(1, Math.round(cfg.weeks / 4.35)));
+  }
+  cfg.months = Math.min(12, Math.max(1, Number(cfg.months) || 1));
   const people: Person[] = p.people.map((x, j) => ({
     id: String(x.id ?? uid()),
     name: String(x.name ?? `Pessoa ${j + 1}`).slice(0, 40),

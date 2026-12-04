@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { addDays, fmtDM, fmtDMY, fmtHours, hm, parseISO, toISO } from '../engine/dates';
 import { MODELS, patternPreview, phaseCount, phaseLabel } from '../engine/models';
 import { DN } from '../engine/dates';
+import { periodRange } from '../engine/period';
 import { PERSON_COLORS, PRESETS, ROLE_COLORS, uid, withMin } from '../engine/presets';
 import { crossesMidnight, SHIFT_COLORS, SHIFT_PRESETS, shiftSpan, shiftWork } from '../engine/shifts';
 import type { AbsenceKind, Config, ModelId, Person, Plan, Schedule, Shift, ShiftRotation } from '../engine/types';
@@ -83,15 +84,31 @@ export function Sidebar({ plan, sc, update, toast }: Props) {
       <details className="box" open>
         <summary><h2>Período e regras</h2></summary>
         <div className="f">
-          <label htmlFor="start">Data de início</label>
-          <input id="start" type="date" value={cfg.start} onChange={(e) => e.target.value && setCfg({ start: e.target.value })} />
+          <span className="lab">Calcular</span>
+          <Seg label="Tipo de período" value={cfg.period} options={[{ v: 'months', label: 'Mês inteiro' }, { v: 'weeks', label: 'Por semanas' }]} onChange={(v) => setCfg({ period: v as Config['period'] })} />
         </div>
-        <div className="f">
-          <label htmlFor="weeks">
-            Duração: <b className="num">{cfg.weeks} {cfg.weeks === 1 ? 'semana' : 'semanas'}</b> <span className="mute">até {fmtDMY(addDays(parseISO(cfg.start), cfg.weeks * 7 - 1))}</span>
-          </label>
-          <input id="weeks" type="range" min={1} max={52} value={cfg.weeks} onChange={(e) => setCfg({ weeks: Number(e.target.value) }, 'weeks')} />
-        </div>
+        {cfg.period === 'months' ? (
+          <>
+            <div className="f">
+              <label htmlFor="month">Mês de início</label>
+              <input id="month" type="month" value={cfg.start.slice(0, 7)} onChange={(e) => e.target.value && setCfg({ start: `${e.target.value}-01` })} />
+            </div>
+            <NumberField id="months" label="Quantos meses" value={cfg.months} min={1} max={12} onChange={(v) => setCfg({ months: v }, 'months')} hint={`Do dia ${fmtDMY(periodRange(cfg).start)} ao dia ${fmtDMY(periodRange(cfg).end)}.`} />
+          </>
+        ) : (
+          <>
+            <div className="f">
+              <label htmlFor="start">Data de início</label>
+              <input id="start" type="date" value={cfg.start} onChange={(e) => e.target.value && setCfg({ start: e.target.value })} />
+            </div>
+            <div className="f">
+              <label htmlFor="weeks">
+                Duração: <b className="num">{cfg.weeks} {cfg.weeks === 1 ? 'semana' : 'semanas'}</b> <span className="mute">até {fmtDMY(addDays(parseISO(cfg.start), cfg.weeks * 7 - 1))}</span>
+              </label>
+              <input id="weeks" type="range" min={1} max={52} value={cfg.weeks} onChange={(e) => setCfg({ weeks: Number(e.target.value) }, 'weeks')} />
+            </div>
+          </>
+        )}
         <label className="chk"><input type="checkbox" checked={cfg.holidayOff} onChange={(e) => setCfg({ holidayOff: e.target.checked })} /> Feriado é folga para todos</label>
         <label className="chk"><input type="checkbox" checked={cfg.includeOptional} onChange={(e) => setCfg({ includeOptional: e.target.checked })} /> Contar Carnaval e Corpus Christi como feriado</label>
         <div className="f">

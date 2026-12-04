@@ -14,7 +14,9 @@ import { Timeline } from './components/Timeline';
 import { copyText, Icon, useToast } from './components/ui';
 import { groupWeeks, WeekView } from './components/WeekView';
 import { Wizard } from './components/Wizard';
-import { addDays, fmtDM, fmtDMY, parseISO, toISO, today } from './engine/dates';
+import { MonthView } from './components/MonthView';
+import { periodRange } from './engine/period';
+import { fmtDM, fmtDMY, parseISO, toISO, today } from './engine/dates';
 import { download, toCSV, toICS, toJSON, toWhatsApp } from './engine/export';
 import { generate } from './engine/generate';
 import { nextStep } from './engine/law';
@@ -68,8 +70,24 @@ export default function App() {
   const mobile = useMobile();
   const [view, setView] = useState<View>(() => (ALL.some((x) => '#' + x === location.hash) ? (location.hash.slice(1) as View) : 'semana'));
   const todayIso = toISO(today());
-  const startIdx = Math.max(0, Math.round((today().getTime() - parseISO(plan.cfg.start).getTime()) / 864e5));
-  const [week, setWeek] = useState(() => Math.floor((startIdx + ((parseISO(plan.cfg.start).getDay() + 6) % 7)) / 7));
+  const pStart = periodRange(plan.cfg).start;
+  const startIdx = Math.max(0, Math.round((today().getTime() - pStart.getTime()) / 864e5));
+  const [week, setWeek] = useState(() => Math.floor((startIdx + ((pStart.getDay() + 6) % 7)) / 7));
+  const [scope, setScopeState] = useState<'semana' | 'mes'>(() => {
+    try {
+      return localStorage.getItem('montesuaescala:visao') === 'mes' ? 'mes' : 'semana';
+    } catch {
+      return 'semana';
+    }
+  });
+  const setScope = (v: 'semana' | 'mes') => {
+    setScopeState(v);
+    try {
+      localStorage.setItem('montesuaescala:visao', v);
+    } catch {
+      /* sem armazenamento */
+    }
+  };
   const [dayIdx, setDayIdx] = useState(startIdx);
   const [pi, setPi] = useState(0);
   const [menu, setMenu] = useState<MenuTarget | null>(null);
@@ -240,7 +258,7 @@ export default function App() {
   const lowDays = new Set(issues.filter((x) => x.type === 'coverage').map((x) => x.date)).size;
   const st = staffing(plan, sc.baseShift, false, sc);
   const minTeam = sc.days.length ? Math.min(...sc.days.map((d) => d.total)) : 0;
-  const end = addDays(parseISO(plan.cfg.start), plan.cfg.weeks * 7 - 1);
+  const { start: periodStart, end } = periodRange(plan.cfg);
   const modelName = plan.cfg.model === 'custom' ? `${plan.cfg.customWork}x${plan.cfg.customOff}` : plan.cfg.model;
   const sundaysOff = plan.people.length ? sc.days.filter((d) => d.wd === 6).reduce((a, d) => a + d.cells.filter((c) => c.s !== 'T').length, 0) / plan.people.length : 0;
   const headline =
@@ -258,6 +276,13 @@ export default function App() {
   const stage = (
     <>
       {shown === 'semana' && (
+        <div className="seg-tabs scope" role="group" aria-label="Ver por semana ou pelo mês inteiro">
+          <button type="button" aria-pressed={scope === 'semana'} onClick={() => setScope('semana')}>Semana</button>
+          <button type="button" aria-pressed={scope === 'mes'} onClick={() => setScope('mes')}>Mês inteiro</button>
+        </div>
+      )}
+      {shown === 'semana' && scope === 'mes' && <MonthView sc={sc} onCell={setMenu} onDay={setSheetDay} />}
+      {shown === 'semana' && scope === 'semana' && (
         <WeekView sc={sc} week={week} setWeek={setWeek} onCell={setMenu} onDay={setSheetDay} onWhats={sendWhats} onPdf={() => setPrintOpen('mural')} animKey={animKey} ovCount={ovCount} onClearOv={clearOverrides} />
       )}
       {shown === 'geral' && <Timeline sc={sc} onCell={setMenu} animKey={animKey} />}
@@ -320,7 +345,7 @@ export default function App() {
             <p className="sum">
               {modelName}
               {plan.cfg.model === '5x2' || plan.cfg.model === '6x1' ? (plan.cfg.rotate ? ' rotativa' : ' fixa') : ''}
-              {multi ? ` · ${sc.shifts.length} turnos` : ''} · {fmtDMY(parseISO(plan.cfg.start))} a {fmtDMY(end)}
+              {multi ? ` · ${sc.shifts.length} turnos` : ''} · {fmtDMY(periodStart)} a {fmtDMY(end)}
             </p>
             <button type="button" className="btn yellow wiz-btn" onClick={() => setWizard(true)}>
               <Icon n="spark" size={17} /> Montar em 2 minutos

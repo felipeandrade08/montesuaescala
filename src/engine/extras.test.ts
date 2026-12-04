@@ -7,7 +7,7 @@ import type { Config, Plan } from './types';
 import { validate } from './validate';
 
 const MONDAY = '2027-01-04';
-const plan = (cfg: Partial<Config>, n = 4): Plan => ({ cfg: { ...baseConfig(), start: MONDAY, ...cfg }, people: makePeople(n) });
+const plan = (cfg: Partial<Config>, n = 4): Plan => ({ cfg: { ...baseConfig(), period: 'weeks', start: MONDAY, ...cfg }, people: makePeople(n) });
 
 describe('placar de pontos', () => {
   it('fim de semana e feriado valem mais', () => {

@@ -10,7 +10,7 @@ import type { Config, Plan } from './types';
 import { personStats, validate } from './validate';
 
 const MONDAY = '2027-01-04'; // uma segunda-feira sem feriados por perto
-const plan = (cfg: Partial<Config>, n = 6): Plan => ({ cfg: { ...baseConfig(), start: MONDAY, ...cfg }, people: makePeople(n) });
+const plan = (cfg: Partial<Config>, n = 6): Plan => ({ cfg: { ...baseConfig(), period: 'weeks', start: MONDAY, ...cfg }, people: makePeople(n) });
 const workRuns = (row: string) => row.split(/[^T]+/).filter(Boolean).map((r) => r.length);
 const rowOf = (p: Plan, i: number) => generate(p).days.map((d) => d.cells[i].s).join('');
 

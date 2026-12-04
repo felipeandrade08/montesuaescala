@@ -802,3 +802,24 @@ input[type='date'], input[type='time'], input[type='number'], input[type='text']
 .fb-link { font-weight: 800; }
 .more-list a { display: flex; gap: 12px; align-items: center; border-top: 1px solid var(--line); min-height: 52px; font: 700 16px Nunito, sans-serif; color: var(--ink); text-decoration: none; }
 .credits-actions .btn.yellow { color: #10223a; }
+
+/* mês inteiro */
+.scope { max-width: 360px; margin: 0 0 12px; }
+.monthv { display: grid; gap: 14px; }
+.m-sum h3 { font: 900 26px Nunito, sans-serif; }
+.m-sum > p { margin: 2px 0 10px; font-weight: 600; }
+.m-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.m-kpis div { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
+.m-kpis b { display: block; font: 900 28px Nunito, sans-serif; }
+.m-kpis span { font-size: 13px; font-weight: 700; color: var(--mute); }
+.m-kpis .bad b { color: var(--bad); }
+.m-kpis .ok b { color: var(--ok); }
+.monthv .ins h3 { font-size: 19px; margin-bottom: 8px; }
+.mgridx { grid-template-columns: 116px repeat(var(--cols), 30px); }
+.mday { border: 0; background: none; display: grid; justify-items: center; line-height: 1.05; height: 34px; font: 800 12px Nunito, sans-serif; color: var(--ink); cursor: pointer; padding: 2px 0; }
+.mday small { font-size: 9px; color: var(--mute); }
+.mday.we { color: var(--orgd); }
+.mc2 { border: 0; height: 30px; border-radius: 6px; font: 900 11px Nunito, sans-serif; color: var(--offink); display: grid; place-items: center; padding: 0; animation: none; }
+.mc2.T { background: var(--okbg); }
+.mc2.F { background: var(--offbg); box-shadow: none; }
+.mgridx .tl-name { height: 30px; }
