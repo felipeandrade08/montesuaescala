@@ -46,8 +46,9 @@ const MOBILE: { v: View | 'mais'; label: string; icon: string }[] = [
   { v: 'custos', label: 'Custos', icon: 'chart' },
   { v: 'mais', label: 'Mais', icon: 'dots' },
 ];
+const EDITS_KEY = 'montesuaescala:edicoes';
+const FEEDBACK = 'https://github.com/felipeandrade08/montesuaescala/issues/new?title=Sugest%C3%A3o%3A%20&body=O%20que%20voc%C3%AA%20gostaria%20que%20o%20app%20fizesse%3F%0A%0ATipo%20de%20neg%C3%B3cio%3A%20%0ATamanho%20da%20equipe%3A%20';
 const ALL: View[] = ['semana', 'geral', 'dia', 'pessoa', 'equipe', 'justica', 'custos', 'guia'];
-const WIZ_KEY = 'montesuaescala:assistente';
 
 function useMobile() {
   const q = '(max-width: 979px)';
@@ -84,19 +85,45 @@ export default function App() {
   const [printing, setPrinting] = useState<PrintOpts | null>(null);
   const [wizard, setWizard] = useState(false);
   const [ecHidden, setEcHidden] = useState(false);
-
-  // assistente na primeira visita, depois do aviso de créditos
-  useEffect(() => {
-    if (credits.open) return;
+  const [edits, setEdits] = useState(() => {
     try {
-      if (!localStorage.getItem(WIZ_KEY)) {
-        localStorage.setItem(WIZ_KEY, '1');
-        setWizard(true);
-      }
+      return Number(localStorage.getItem(EDITS_KEY) || 0);
     } catch {
-      /* sem armazenamento: não abre sozinho */
+      return 0;
     }
-  }, [credits.open]);
+  });
+  const firstPlan = useRef(true);
+  // conta mudanças desde a última cópia de segurança (arquivo ou link)
+  useEffect(() => {
+    if (firstPlan.current) {
+      firstPlan.current = false;
+      return;
+    }
+    setEdits((n) => {
+      const v = n + 1;
+      try {
+        localStorage.setItem(EDITS_KEY, String(v));
+      } catch {
+        /* sem armazenamento */
+      }
+      return v;
+    });
+  }, [plan]);
+  const markBackup = () => {
+    setEdits(0);
+    try {
+      localStorage.setItem(EDITS_KEY, '0');
+    } catch {
+      /* sem armazenamento */
+    }
+  };
+  const ovCount = Object.keys(plan.cfg.overrides).length;
+  const clearOverrides = () => {
+    if (!ovCount) return;
+    update((p) => ({ ...p, cfg: { ...p.cfg, overrides: {} } }));
+    toast(`${ovCount} ${ovCount === 1 ? 'ajuste manual desfeito' : 'ajustes manuais desfeitos'}. Dá para voltar no Desfazer.`);
+  };
+
 
   useEffect(() => {
     const done = () => setPrinting(null);
@@ -180,7 +207,9 @@ export default function App() {
         /* cancelado: copia */
       }
     }
-    toast((await copyText(url)) ? 'Link copiado. Quem abrir vê esta escala.' : 'Não consegui copiar o link.');
+    const ok = await copyText(url);
+    if (ok) markBackup();
+    toast(ok ? 'Link copiado. Quem abrir vê esta escala.' : 'Não consegui copiar o link.');
   };
 
   const weeks = useMemo(() => groupWeeks(sc), [sc]);
@@ -200,7 +229,8 @@ export default function App() {
       },
     },
     { label: 'Imprimir ou salvar em PDF', icon: 'print', run: () => setPrintOpen('mural') },
-    { label: 'Salvar arquivo da escala (.json)', icon: 'down', run: () => download(`montesuaescala-${plan.cfg.start}.json`, toJSON(plan), 'application/json') },
+    { label: 'Salvar arquivo da escala (.json)', icon: 'down', run: () => { download(`montesuaescala-${plan.cfg.start}.json`, toJSON(plan), 'application/json'); markBackup(); } },
+    ...(ovCount ? [{ label: `Desfazer ${ovCount} ${ovCount === 1 ? 'ajuste manual' : 'ajustes manuais'}`, icon: 'undo', run: clearOverrides }] : []),
     { label: 'Abrir arquivo da escala', icon: 'up', run: () => fileRef.current?.click() },
   ];
 
@@ -228,7 +258,7 @@ export default function App() {
   const stage = (
     <>
       {shown === 'semana' && (
-        <WeekView sc={sc} week={week} setWeek={setWeek} onCell={setMenu} onDay={setSheetDay} onWhats={sendWhats} onPdf={() => setPrintOpen('mural')} animKey={animKey} />
+        <WeekView sc={sc} week={week} setWeek={setWeek} onCell={setMenu} onDay={setSheetDay} onWhats={sendWhats} onPdf={() => setPrintOpen('mural')} animKey={animKey} ovCount={ovCount} onClearOv={clearOverrides} />
       )}
       {shown === 'geral' && <Timeline sc={sc} onCell={setMenu} animKey={animKey} />}
       {shown === 'dia' && <DayView sc={sc} dayIdx={dayIdx} setDayIdx={setDayIdx} />}
@@ -333,6 +363,16 @@ export default function App() {
         </div>
       )}
 
+      {edits >= 20 && plan.people.length > 0 && (
+        <div className="backup wrap">
+          <Icon n="lock" size={18} />
+          <span>Sua escala fica só neste aparelho. Guarde uma cópia para não perder.</span>
+          <button type="button" className="btn dark" onClick={() => { download(`montesuaescala-${plan.cfg.start}.json`, toJSON(plan), 'application/json'); markBackup(); toast('Cópia salva. Para abrir depois: Exportar → Abrir arquivo da escala.'); }}>Salvar arquivo</button>
+          <button type="button" className="btn" onClick={share}>Copiar link</button>
+          <button type="button" className="x" aria-label="Lembrar depois" onClick={markBackup}><Icon n="close" size={16} /></button>
+        </div>
+      )}
+
       <div className="bar-tools">
         <div className="wrap tools-in">
           {!mobile && (
@@ -431,6 +471,9 @@ export default function App() {
             <button type="button" className="credit-link" onClick={credits.show}>{AUTHOR.name}</button> · código aberto no{' '}
             <a href={AUTHOR.repo} target="_blank" rel="noreferrer">GitHub</a>. Seus dados ficam só neste aparelho.
           </p>
+          <p>
+            <a className="fb-link" href={FEEDBACK} target="_blank" rel="noreferrer">Dar uma sugestão ou contar um problema</a>
+          </p>
         </div>
       </footer>
 
@@ -471,6 +514,7 @@ export default function App() {
                 <button key={it.label} type="button" onClick={() => { setMore(false); it.run(); }}><Icon n={it.icon} size={18} /> {it.label}</button>
               ))}
               <button type="button" onClick={() => { setMore(false); share(); }}><Icon n="share" size={18} /> Compartilhar link da escala</button>
+              <a href={FEEDBACK} target="_blank" rel="noreferrer" onClick={() => setMore(false)}><Icon n="spark" size={18} /> Dar uma sugestão</a>
               <button type="button" onClick={() => { setMore(false); credits.show(); }}><Icon n="user" size={18} /> Créditos</button>
             </div>
             <p className="mute small">Para usar como app: no navegador, toque em compartilhar e escolha "Adicionar à Tela de Início".</p>
@@ -527,7 +571,7 @@ export default function App() {
       )}
       <div id="print-root">{printing && <PrintDoc sc={sc} o={printing} />}</div>
       {toastNode}
-      <Credits open={credits.open} onClose={credits.close} />
+      <Credits open={credits.open} onClose={credits.close} onStart={() => setWizard(true)} />
     </div>
   );
 }

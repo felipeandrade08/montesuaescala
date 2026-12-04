@@ -97,7 +97,7 @@ export const PRESETS: Preset[] = [
     desc: '5x2 em 2 turnos, caixa e reposição, domingo a cada 3 semanas.',
     build: () => {
       const rs = roles([['Caixa', 1], ['Reposição', 1]]);
-      return { cfg: { ...baseConfig(), useShifts: true, shifts: tpl([{ name: 'Manhã', start: '07:00', end: '15:00' }, { name: 'Tarde', start: '14:00', end: '22:00' }], [2, 2]), roles: rs, peakDays: [5], peakExtra: 1, sundayEveryWeeks: 3 }, people: staff(8, rs) };
+      return { cfg: { ...baseConfig(), useShifts: true, shifts: tpl([{ name: 'Manhã', start: '07:00', end: '15:00' }, { name: 'Tarde', start: '14:00', end: '22:00' }], [2, 2]), roles: rs, peakDays: [5], peakExtra: 1, sundayEveryWeeks: 3 }, people: staff(10, rs) };
     },
   },
   {
@@ -106,7 +106,7 @@ export const PRESETS: Preset[] = [
     desc: '5x2 em 2 turnos, salão, cozinha e caixa, reforço no fim de semana.',
     build: () => {
       const rs = roles([['Salão', 1], ['Cozinha', 1], ['Caixa', 0]]);
-      return { cfg: { ...baseConfig(), useShifts: true, shifts: tpl([{ name: 'Almoço', start: '10:00', end: '18:00' }, { name: 'Jantar', start: '15:00', end: '23:00' }], [3, 2]), roles: rs, peakDays: [4, 5, 6], peakExtra: 1, sundayEveryWeeks: 3 }, people: staff(12, rs) };
+      return { cfg: { ...baseConfig(), useShifts: true, shifts: tpl([{ name: 'Almoço', start: '10:00', end: '18:00' }, { name: 'Jantar', start: '15:00', end: '23:00' }], [3, 2]), roles: rs, peakDays: [4, 5, 6], peakExtra: 1, sundayEveryWeeks: 3 }, people: staff(14, rs) };
     },
   },
   {
@@ -124,7 +124,7 @@ export const PRESETS: Preset[] = [
     desc: '5x2, das 9h às 18h, cabelo, unhas e recepção.',
     build: () => {
       const rs = roles([['Cabelo', 1], ['Unhas', 1], ['Recepção', 1]]);
-      return { cfg: { ...baseConfig(), single: { start: '09:00', end: '18:00', min: 3 }, roles: rs, peakDays: [4, 5], peakExtra: 1, sundayEveryWeeks: 3 }, people: staff(6, rs) };
+      return { cfg: { ...baseConfig(), single: { start: '09:00', end: '18:00', min: 3 }, roles: rs, peakDays: [4, 5], peakExtra: 1, sundayEveryWeeks: 3 }, people: staff(7, rs) };
     },
   },
   {
@@ -133,7 +133,7 @@ export const PRESETS: Preset[] = [
     desc: '5x2 em turnos de tarde e noite, chapa e atendimento.',
     build: () => {
       const rs = roles([['Chapa', 1], ['Atendimento', 1]]);
-      return { cfg: { ...baseConfig(), useShifts: true, shifts: tpl([{ name: 'Tarde', start: '11:00', end: '19:00' }, { name: 'Noite', start: '16:00', end: '00:00' }], [2, 3]), roles: rs, peakDays: [4, 5], peakExtra: 1, sundayEveryWeeks: 3 }, people: staff(10, rs) };
+      return { cfg: { ...baseConfig(), useShifts: true, shifts: tpl([{ name: 'Tarde', start: '11:00', end: '19:00' }, { name: 'Noite', start: '16:00', end: '00:00' }], [2, 3]), roles: rs, peakDays: [4, 5], peakExtra: 1, sundayEveryWeeks: 3 }, people: staff(14, rs) };
     },
   },
   {

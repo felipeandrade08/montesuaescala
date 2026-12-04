@@ -174,7 +174,7 @@ export function PointsBoard({ sc, update, toast }: { sc: Schedule; update: Updat
   const max = Math.max(1, ...pts.map((p) => p.total));
   const avg = pts.reduce((a, p) => a + p.total, 0) / Math.max(1, pts.length);
   const spread = pts.length ? Math.max(...pts.map((p) => p.total)) - Math.min(...pts.map((p) => p.total)) : 0;
-  const fair = spread <= Math.max(3, avg * 0.06);
+  const fair = spread <= Math.max(4, avg * 0.08);
   const order = sc.plan.people.map((p, i) => ({ p, i, v: pts[i] })).sort((a, b) => b.v.total - a.v.total);
   const multi = sc.shifts.length > 1;
 

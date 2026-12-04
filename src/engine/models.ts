@@ -75,7 +75,7 @@ export function phaseLabel(cfg: Config, p: number): string {
   switch (cfg.model) {
     case '5x2': {
       const L = sundayCycle5x2(cfg);
-      if (cfg.rotate && L) return `Folga ${PAIRS[p % 5]}, domingo na ${Math.floor(p / 5) + 1}ª semana`;
+      if (cfg.rotate && L) return `Começa com folga ${PAIRS[p % 5]}, domingo na ${Math.floor(p / 5) + 1}ª semana`;
       return cfg.rotate ? `Começa com folga ${PAIRS[seq5x2(cfg)[p]]}` : `Folga ${PAIRS[p]}`;
     }
     case '6x1': return cfg.rotate ? `Começa com folga ${DN[seq6x1(cfg)[p]]}` : `Folga ${DN[p]}`;
@@ -108,8 +108,13 @@ export function patternOff(cfg: Config, phase: number, d: number, w: number, wd:
       let q = phase;
       const L = cfg.rotate ? sundayCycle5x2(cfg) : 0;
       if (L) {
-        const b = phase % 5;
-        const k = (Math.floor(phase / 5) + w) % L;
+        // a cada ciclo o par de folga da semana anda 2 dias, para todo mundo pegar sábado e sexta de vez em quando;
+        // a semana do domingo ainda usa o par do ciclo anterior, para nunca passar de 6 dias seguidos
+        const t = Math.floor(phase / 5) + w;
+        const c = Math.floor(t / L);
+        const k = t % L;
+        const pair = (cc: number) => (((phase % 5) + 2 * cc) % 5 + 5) % 5;
+        const b = k === 0 ? pair(c - 1) : pair(c);
         return k === 0 ? wd === b + 1 || wd === 6 : wd === b || wd === b + 1;
       }
       if (cfg.rotate) {

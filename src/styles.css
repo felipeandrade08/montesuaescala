@@ -791,3 +791,14 @@ input[type='date'], input[type='time'], input[type='number'], input[type='text']
 .weekv .wk-shift + .wk-shift { margin-top: 4px; }
 @media (max-width: 560px) { .shift-title h3 { font-size: 20px; } .shift-title span { font-size: 13px; } }
 .g .pill { justify-self: stretch; width: 100%; }
+
+/* ajustes manuais, cópia de segurança e sugestões */
+.ovbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; font-weight: 700; font-size: 14px; color: var(--mute); }
+.ovbar .ovdot { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); display: inline-block; }
+.ovbar .link { padding: 0; min-height: 32px; }
+.backup { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; padding-bottom: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; font-weight: 700; }
+.backup > span { flex: 1 1 220px; }
+.backup .x { margin-left: auto; }
+.fb-link { font-weight: 800; }
+.more-list a { display: flex; gap: 12px; align-items: center; border-top: 1px solid var(--line); min-height: 52px; font: 700 16px Nunito, sans-serif; color: var(--ink); text-decoration: none; }
+.credits-actions .btn.yellow { color: #10223a; }
